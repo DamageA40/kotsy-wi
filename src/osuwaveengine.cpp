@@ -380,7 +380,7 @@ void OsuWaveEngine::configureCava(bool enabled, int fps, int bars, bool monsterc
         QTextStream ts(&f);
         ts << "[general]\nframerate=" << fps << "\nbars=" << bars << "\nautosens=1\nlower_cutoff_freq=" << lowFreq
            << "\nhigher_cutoff_freq=" << highFreq << "\nsleep_timer=0\nsensitivity=" << sens
-           << "\n[input]\nmethod=pipewire\nsource=fluideq_sink.monitor\nchannels=2\nautoconnect=2\n"
+           << "\n[input]\nmethod=pipewire\nsource=auto\nchannels=2\nautoconnect=2\n"
            << "[output]\nchannels=mono\nmethod=raw\nraw_target=/dev/stdout\ndata_format=ascii\nascii_max_range=100\n"
            << "[smoothing]\nnoise_reduction=" << noise << "\nmonstercat=" << (monstercat ? 1 : 0) << "\nwaves=" << (waves ? 1 : 0) << "\n";
     }

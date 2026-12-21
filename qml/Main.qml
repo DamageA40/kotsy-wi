@@ -415,9 +415,9 @@ Window {
 
                 RowLayout {
                     spacing: 1; visible: root.hasActiveMedia && !root.useOsuMap && cfg.showMiniControls
-                    QQC2.ToolButton { icon.name: "media-skip-backward"; icon.color: "#ffffff"; implicitWidth: 22; implicitHeight: 22; onClicked: OsuWaveEngine.previousTrack() }
-                    QQC2.ToolButton { icon.name: root.isPlaying ? "media-playback-pause" : "media-playback-start"; icon.color: "#ffffff"; implicitWidth: 24; implicitHeight: 24; onClicked: OsuWaveEngine.playPause() }
-                    QQC2.ToolButton { icon.name: "media-skip-forward"; icon.color: "#ffffff"; implicitWidth: 22; implicitHeight: 22; onClicked: OsuWaveEngine.nextTrack() }
+                    QQC2.ToolButton { background: Item {} icon.name: "media-skip-backward"; icon.color: "#ffffff"; implicitWidth: 22; implicitHeight: 22; onClicked: OsuWaveEngine.previousTrack() }
+                    QQC2.ToolButton { background: Item {} icon.name: root.isPlaying ? "media-playback-pause" : "media-playback-start"; icon.color: "#ffffff"; implicitWidth: 24; implicitHeight: 24; onClicked: OsuWaveEngine.playPause() }
+                    QQC2.ToolButton { background: Item {} icon.name: "media-skip-forward"; icon.color: "#ffffff"; implicitWidth: 22; implicitHeight: 22; onClicked: OsuWaveEngine.nextTrack() }
                 }
             }
 
@@ -475,9 +475,9 @@ Window {
                     Text { visible: cfg.showTimeLabels; anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: root.formatTime(root.curPosSec) + " / " + root.formatTime(root.curLenSec); color: "#cbd5e1"; font: Kirigami.Theme.smallFont }
                     RowLayout {
                         anchors.centerIn: parent; spacing: 14
-                        QQC2.ToolButton { icon.name: "media-skip-backward"; icon.color: "#ffffff"; onClicked: OsuWaveEngine.previousTrack() }
-                        Rectangle { width: 34; height: 34; radius: 17; color: Qt.rgba(1, 1, 1, 0.10); border.color: "#ffffff"; border.width: 1.6; QQC2.ToolButton { anchors.centerIn: parent; icon.name: root.isPlaying ? "media-playback-pause" : "media-playback-start"; icon.color: "#ffffff"; onClicked: OsuWaveEngine.playPause() } }
-                        QQC2.ToolButton { icon.name: "media-skip-forward"; icon.color: "#ffffff"; onClicked: OsuWaveEngine.nextTrack() }
+                        QQC2.ToolButton { background: Item {} icon.name: "media-skip-backward"; icon.color: "#ffffff"; onClicked: OsuWaveEngine.previousTrack() }
+                        Rectangle { width: 34; height: 34; radius: 17; color: Qt.rgba(1, 1, 1, 0.10); border.color: "#ffffff"; border.width: 1.6; QQC2.ToolButton { background: Item {} anchors.centerIn: parent; icon.name: root.isPlaying ? "media-playback-pause" : "media-playback-start"; icon.color: "#ffffff"; onClicked: OsuWaveEngine.playPause() } }
+                        QQC2.ToolButton { background: Item {} icon.name: "media-skip-forward"; icon.color: "#ffffff"; onClicked: OsuWaveEngine.nextTrack() }
                     }
                 }
 
