@@ -5,14 +5,20 @@ Free, customizable Dynamic Island music & game overlay for **osu!wave** and **os
 ## Features
 * **Always-on-top Overlay:** Renders above fullscreen games and windows on Linux Wayland (`wlr-layer-shell`).
 * **osu!wave Sync:** Displays cover art, track metadata, progress bar, and playback controls via MPRIS D-Bus.
-* **osu! Detection:** Detects running `osu!stable` (native/Wine/Winello) and `osu!lazer`, shows active map title, difficulty, background art, live map timer with auto-pause detection.
+* **osu! Detection:** Detects running `osu!stable` (native/Wine/Winello/Lutris) and `osu!lazer`, shows active map title, difficulty, background art, and live map timer with auto-pause detection.
 * **Cava Audio Visualizer:** Real-time spectrum visualization (`bars`, `capsules`, `wave`) in both collapsed and expanded modes.
 * **Mini-Stickers:** Custom PNG, JPG, WEBP, SVG, or animated GIF stickers in the collapsed pill with zoom, crop, radius, and position controls.
 * **Idle Customization:** Custom text, solid color, or cropped background image when no music is playing.
+* **Bilingual UI:** Instant English / Russian language switch in the right-click context menu.
+
+## Performance & Resource Usage
+Lightweight native C++ / Qt6 implementation with on-demand settings loading:
+* **Average RAM (PSS):** `~90–130 MB` (including Qt6 Quick scene graph & Cava subprocess)
+* **Average CPU:** `~0.8–1.3%` during active 60–120 FPS visualization
 
 ## Supported Environments
 * **Wayland Compositors:** KDE Plasma (KWin), Hyprland, Sway, Wayfire, River, Labwc (any compositor supporting `wlr-layer-shell`).
-* **Audio:** PipeWire + `cava`.
+* **Audio:** PipeWire or PulseAudio + `cava`.
 
 ## Dependencies
 
