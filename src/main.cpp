@@ -9,11 +9,11 @@
 #include <QIcon>
 
 int main(int argc, char *argv[]) {
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("kotsy"));
     app.setApplicationName(QStringLiteral("kotsy-wi"));
     app.setQuitOnLastWindowClosed(false);
-    QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
 
     const QString srvName = QStringLiteral("kotsy-wi-ipc");
     QLocalSocket probe;
