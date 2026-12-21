@@ -43,3 +43,5 @@ cmake --build build
 cmake --install build
 ```
 The compiled binary will be installed to `~/.local/bin/kotsy-wi`.
+
+created with AI. average usage - around 1% of cpu and 90mb of ram.
