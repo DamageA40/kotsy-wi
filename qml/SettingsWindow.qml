@@ -7,9 +7,11 @@ import KotsyWi 1.0
 Window {
     id: dlg
     property var settingsObj
+    readonly property bool isRu: settingsObj && settingsObj.lang === "ru"
+    function tr(en, ru) { return isRu ? ru : en }
     property int activeTab: 0
     width: 660; height: 510
-    title: "Настройки kotsy!wi"
+    title: tr("kotsy!wi Settings", "Настройки kotsy!wi")
     color: "transparent"
     flags: Qt.FramelessWindowHint
     visible: false
@@ -217,7 +219,7 @@ Window {
                 }
 
                 Repeater {
-                    model: ["Остров", "Без музыки", "Мини-стикер", "Визуализатор", "Синк с osu!", "Система"]
+                    model: [dlg.tr("Island", "Остров"), dlg.tr("Idle", "Без музыки"), dlg.tr("Sticker", "Мини-стикер"), dlg.tr("Visualizer", "Визуализатор"), dlg.tr("osu! Sync", "Синк с osu!"), dlg.tr("System", "Система")]
                     Rectangle {
                         Layout.fillWidth: true; height: 34; radius: 9
                         color: dlg.activeTab === index ? Qt.rgba(1, 1, 1, 0.11) : (navMa.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent")
@@ -235,7 +237,7 @@ Window {
                 Rectangle {
                     Layout.fillWidth: true; height: 34; radius: 9
                     color: doneMa.containsMouse ? Qt.lighter(settingsObj.accentColor, 1.12) : settingsObj.accentColor
-                    Text { anchors.centerIn: parent; text: "Готово"; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Bold }
+                    Text { anchors.centerIn: parent; text: dlg.tr("Done", "Готово"); color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Bold }
                     MouseArea { id: doneMa; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.hide() }
                 }
             }
@@ -250,55 +252,55 @@ Window {
                 ColumnLayout {
                     spacing: 10
                     SectionCard {
-                        Text { text: "Поведение и расположение"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
-                        ToggleRow { titleText: "Поверх полноэкранных окон"; subText: "Отображать островок поверх игр в фуллскрине"; checked: settingsObj.overFullscreen; onToggled: (v) => settingsObj.overFullscreen = v }
-                        SegmentedRow { labelText: "Позиция сверху"; items: ["Слева", "Центр", "Справа"]; currentIndex: settingsObj.alignMode; onActivated: (i) => settingsObj.alignMode = i }
+                        Text { text: dlg.tr("Behavior & Position", "Поведение и расположение"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        ToggleRow { titleText: dlg.tr("Over fullscreen windows", "Поверх полноэкранных окон"); subText: dlg.tr("Render island above fullscreen games", "Отображать островок поверх игр в фуллскрине"); checked: settingsObj.overFullscreen; onToggled: (v) => settingsObj.overFullscreen = v }
+                        SegmentedRow { labelText: dlg.tr("Top alignment", "Позиция сверху"); items: [dlg.tr("Left", "Слева"), dlg.tr("Center", "Центр"), dlg.tr("Right", "Справа")]; currentIndex: settingsObj.alignMode; onActivated: (i) => settingsObj.alignMode = i }
                         RowLayout {
-                            Text { text: "Отступ от края / панели (px)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Edge / panel margin (px)", "Отступ от края / панели (px)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             NumBox { from: 0; to: 120; value: settingsObj.topMargin; onModified: (v) => settingsObj.topMargin = v }
                             NumBox { from: 0; to: 120; value: settingsObj.panelOffset; onModified: (v) => settingsObj.panelOffset = v }
                         }
                     }
                     SectionCard {
-                        Text { text: "Размеры и оформление"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { text: dlg.tr("Size & Appearance", "Размеры и оформление"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         RowLayout {
-                            Text { text: "Ширина / высота плашки (px)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Pill width / height (px)", "Ширина / высота плашки (px)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             NumBox { from: 180; to: 650; step: 10; value: settingsObj.miniWidth; onModified: (v) => settingsObj.miniWidth = v }
                             NumBox { from: 24; to: 64; step: 2; value: settingsObj.miniHeight; onModified: (v) => settingsObj.miniHeight = v }
                         }
                         RowLayout {
-                            Text { text: "Акцентный цвет"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Accent color", "Акцентный цвет"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             Repeater {
                                 model: ["#ff5c93", "#00e5ff", "#a855f7", "#38bdf8", "#f59e0b", "#10b981"]
                                 Rectangle { width: 20; height: 20; radius: 10; color: modelData; border.color: settingsObj.accentColor.toString().toLowerCase() === modelData ? "#ffffff" : "transparent"; border.width: 2; MouseArea { anchors.fill: parent; onClicked: settingsObj.accentColor = modelData } }
                             }
                             DarkField { implicitWidth: 82; text: settingsObj.accentColor; onEdited: (v) => { if (v.length === 7 && v[0] === '#') settingsObj.accentColor = v } }
                         }
-                        AccentSlider { labelText: "Затемнение обложки/фона"; from: 0; to: 85; step: 5; value: settingsObj.coverDim; onMoved: (v) => settingsObj.coverDim = v }
-                        AccentSlider { labelText: "Прозрачность панели кнопок"; from: 0; to: 100; step: 5; value: settingsObj.ctrlBarOpacity; onMoved: (v) => settingsObj.ctrlBarOpacity = v }
-                        ToggleRow { titleText: "Мини-кнопки в плашке"; subText: "Управление треком без раскрытия островка"; checked: settingsObj.showMiniControls; onToggled: (v) => settingsObj.showMiniControls = v }
+                        AccentSlider { labelText: dlg.tr("Cover/background dim", "Затемнение обложки/фона"); from: 0; to: 85; step: 5; value: settingsObj.coverDim; onMoved: (v) => settingsObj.coverDim = v }
+                        AccentSlider { labelText: dlg.tr("Controls bar opacity", "Прозрачность панели кнопок"); from: 0; to: 100; step: 5; value: settingsObj.ctrlBarOpacity; onMoved: (v) => settingsObj.ctrlBarOpacity = v }
+                        ToggleRow { titleText: dlg.tr("Mini-controls in pill", "Мини-кнопки в плашке"); subText: dlg.tr("Control playback without expanding", "Управление треком без раскрытия островка"); checked: settingsObj.showMiniControls; onToggled: (v) => settingsObj.showMiniControls = v }
                     }
                 }
 
                 ColumnLayout {
                     spacing: 10
                     SectionCard {
-                        Text { text: "Текст в режиме ожидания"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { text: dlg.tr("Idle Text", "Текст в режиме ожидания"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         RowLayout {
-                            Text { text: "Заголовок в плашке"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Pill title", "Заголовок в плашке"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             DarkField { implicitWidth: 210; text: settingsObj.idleTitleText; placeholder: "osu!wave"; onEdited: (v) => settingsObj.idleTitleText = v }
                         }
                         RowLayout {
-                            Text { text: "Подзаголовок при раскрытии"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
-                            DarkField { implicitWidth: 210; text: settingsObj.idleSubText; placeholder: "Необязательно"; onEdited: (v) => settingsObj.idleSubText = v }
+                            Text { text: dlg.tr("Expanded subtitle", "Подзаголовок при раскрытии"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            DarkField { implicitWidth: 210; text: settingsObj.idleSubText; placeholder: dlg.tr("Optional", "Необязательно"); onEdited: (v) => settingsObj.idleSubText = v }
                         }
                     }
                     SectionCard {
-                        Text { text: "Фон при отсутствии музыки"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
-                        SegmentedRow { labelText: "Тип фона"; items: ["Цвет", "Картинка"]; currentIndex: settingsObj.idleBgMode === "image" ? 1 : 0; onActivated: (i) => settingsObj.idleBgMode = (i === 1 ? "image" : "color") }
+                        Text { text: dlg.tr("Idle Background", "Фон при отсутствии музыки"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        SegmentedRow { labelText: dlg.tr("Background type", "Тип фона"); items: [dlg.tr("Color", "Цвет"), dlg.tr("Image", "Картинка")]; currentIndex: settingsObj.idleBgMode === "image" ? 1 : 0; onActivated: (i) => settingsObj.idleBgMode = (i === 1 ? "image" : "color") }
                         RowLayout {
                             visible: settingsObj.idleBgMode === "color"
-                            Text { text: "Цвет подложки"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Background color", "Цвет подложки"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             Repeater {
                                 model: ["#141822", "#090b10", "#1e1b2e", "#102226", "#261420", "#1f242d"]
                                 Rectangle { width: 20; height: 20; radius: 10; color: modelData; border.color: settingsObj.idleBgColor.toString().toLowerCase() === modelData ? "#ffffff" : "#444"; border.width: 2; MouseArea { anchors.fill: parent; onClicked: settingsObj.idleBgColor = modelData } }
@@ -310,21 +312,21 @@ Window {
                             DarkField { Layout.fillWidth: true; text: settingsObj.idleBgImage; placeholder: "file:///путь/к/картинке.jpg"; onEdited: (v) => settingsObj.idleBgImage = v }
                             Rectangle {
                                 width: 78; height: 28; radius: 8; color: brwMa.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
-                                Text { anchors.centerIn: parent; text: "Обзор"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                Text { anchors.centerIn: parent; text: dlg.tr("Browse", "Обзор"); color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
                                 MouseArea { id: brwMa; anchors.fill: parent; hoverEnabled: true; onClicked: bgFileDialog.open() }
                             }
                         }
                         SegmentedRow {
                             visible: settingsObj.idleBgMode === "image"
-                            labelText: "Режим обрезки"
-                            items: ["Заполнение", "Вписать"]
+                            labelText: dlg.tr("Crop mode", "Режим обрезки")
+                            items: [dlg.tr("Fill", "Заполнение"), dlg.tr("Fit", "Вписать")]
                             currentIndex: settingsObj.idleBgFillMode === "fit" ? 1 : 0
                             onActivated: (i) => settingsObj.idleBgFillMode = (i === 1 ? "fit" : "crop")
                         }
                         RowLayout {
                             visible: settingsObj.idleBgMode === "image"
                             Layout.fillWidth: true; spacing: 10
-                            Text { text: "Смещение по вертикали"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Vertical offset", "Смещение по вертикали"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             Item {
                                 width: 140; height: 22
                                 Rectangle {
@@ -350,7 +352,7 @@ Window {
                             }
                             Text { text: (settingsObj.idleBgPosY > 0 ? "+" : "") + settingsObj.idleBgPosY + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
                         }
-                        AccentSlider { labelText: "Затемнение фона"; from: 0; to: 85; step: 5; value: settingsObj.coverDim; onMoved: (v) => settingsObj.coverDim = v }
+                        AccentSlider { labelText: dlg.tr("Background dim", "Затемнение фона"); from: 0; to: 85; step: 5; value: settingsObj.coverDim; onMoved: (v) => settingsObj.coverDim = v }
                     }
                 }
 
@@ -359,13 +361,13 @@ Window {
                 ColumnLayout {
                     spacing: 10
                     SectionCard {
-                        Text { text: "Стикер / эмодзи в свёрнутой плашке"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { text: dlg.tr("Collapsed Pill Sticker / Emoji", "Стикер / эмодзи в свёрнутой плашке"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 8
-                            DarkField { Layout.fillWidth: true; text: settingsObj.miniStickerUrl; placeholder: "Путь к PNG / WEBP / GIF..."; onEdited: (v) => settingsObj.miniStickerUrl = v }
+                            DarkField { Layout.fillWidth: true; text: settingsObj.miniStickerUrl; placeholder: dlg.tr("Path to PNG / JPG / WEBP / GIF...", "Путь к PNG / WEBP / GIF..."); onEdited: (v) => settingsObj.miniStickerUrl = v }
                             Rectangle {
                                 width: 72; height: 28; radius: 8; color: stBrw.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
-                                Text { anchors.centerIn: parent; text: "Обзор"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                Text { anchors.centerIn: parent; text: dlg.tr("Browse", "Обзор"); color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
                                 MouseArea { id: stBrw; anchors.fill: parent; hoverEnabled: true; onClicked: stickerFileDialog.open() }
                             }
                             Rectangle {
@@ -376,40 +378,40 @@ Window {
                             }
                         }
                         SegmentedRow {
-                            labelText: "Расположение стикера"
-                            items: ["Слева", "Справа", "Сверху"]
+                            labelText: dlg.tr("Sticker position", "Расположение стикера")
+                            items: [dlg.tr("Left", "Слева"), dlg.tr("Right", "Справа"), dlg.tr("Top", "Сверху")]
                             currentIndex: settingsObj.miniStickerPos === "right" ? 1 : (settingsObj.miniStickerPos === "top" ? 2 : 0)
                             onActivated: (i) => settingsObj.miniStickerPos = (i === 1 ? "right" : (i === 2 ? "top" : "left"))
                         }
                         RowLayout {
-                            Text { text: "Размер области (px)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Sticker size (px)", "Размер области (px)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             NumBox { from: 16; to: 36; step: 2; value: settingsObj.miniStickerSize; onModified: (v) => settingsObj.miniStickerSize = v }
                         }
                     }
                     SectionCard {
                         visible: settingsObj.miniStickerUrl !== ""
-                        Text { text: "Кадрирование и масштаб стикера"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { text: dlg.tr("Sticker Crop & Scale", "Кадрирование и масштаб стикера"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         SegmentedRow {
-                            labelText: "Режим обрезки"
-                            items: ["Вписать", "Заполнение"]
+                            labelText: dlg.tr("Crop mode", "Режим обрезки")
+                            items: [dlg.tr("Fit", "Вписать"), dlg.tr("Fill", "Заполнение")]
                             currentIndex: settingsObj.miniStickerFit === "crop" ? 1 : 0
                             onActivated: (i) => settingsObj.miniStickerFit = (i === 1 ? "crop" : "fit")
                         }
                         AccentSlider {
-                            labelText: "Масштаб (зум)"
+                            labelText: dlg.tr("Zoom", "Масштаб (зум)")
                             from: 50; to: 200; step: 5
                             value: settingsObj.miniStickerZoom
                             onMoved: (v) => settingsObj.miniStickerZoom = v
                         }
                         AccentSlider {
-                            labelText: "Скругление краёв (для JPG)"
+                            labelText: dlg.tr("Corner radius", "Скругление краёв (для JPG)")
                             from: 0; to: 50; step: 5
                             value: settingsObj.miniStickerRadius
                             onMoved: (v) => settingsObj.miniStickerRadius = v
                         }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 10
-                            Text { text: "Смещение по горизонтали (X)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Horizontal offset (X)", "Смещение по горизонтали (X)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             Item {
                                 width: 140; height: 22
                                 Rectangle {
@@ -431,7 +433,7 @@ Window {
                         }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 10
-                            Text { text: "Смещение по вертикали (Y)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Vertical offset (Y)", "Смещение по вертикали (Y)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             Item {
                                 width: 140; height: 22
                                 Rectangle {
@@ -458,39 +460,39 @@ Window {
                 ColumnLayout {
                     spacing: 10
                     SectionCard {
-                        Text { text: "Отображение Cava"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
-                        ToggleRow { titleText: "В раскрытом островке"; checked: settingsObj.cavaEnabled; onToggled: (v) => settingsObj.cavaEnabled = v }
-                        ToggleRow { titleText: "В свёрнутой плашке"; checked: settingsObj.miniCavaEnabled; onToggled: (v) => settingsObj.miniCavaEnabled = v }
-                        SegmentedRow { labelText: "Позиция в плашке"; items: ["Снизу", "Сверху"]; currentIndex: settingsObj.miniCavaPos === "top" ? 1 : 0; onActivated: (i) => settingsObj.miniCavaPos = (i === 1 ? "top" : "bottom") }
-                        SegmentedRow { labelText: "Стиль"; items: ["Столбики", "Капсулы", "Волна"]; currentIndex: settingsObj.cavaRenderMode === "capsules" ? 1 : (settingsObj.cavaRenderMode === "wave" ? 2 : 0); onActivated: (i) => settingsObj.cavaRenderMode = (i === 1 ? "capsules" : (i === 2 ? "wave" : "bars")) }
-                        SegmentedRow { labelText: "Окраска"; items: ["Акцент", "Градиент", "Радуга"]; currentIndex: settingsObj.cavaColorMode === "gradient" ? 1 : (settingsObj.cavaColorMode === "rainbow" ? 2 : 0); onActivated: (i) => settingsObj.cavaColorMode = (i === 1 ? "gradient" : (i === 2 ? "rainbow" : "accent")) }
+                        Text { text: dlg.tr("Cava Display", "Отображение Cava"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        ToggleRow { titleText: dlg.tr("In expanded island", "В раскрытом островке"); checked: settingsObj.cavaEnabled; onToggled: (v) => settingsObj.cavaEnabled = v }
+                        ToggleRow { titleText: dlg.tr("In collapsed pill", "В свёрнутой плашке"); checked: settingsObj.miniCavaEnabled; onToggled: (v) => settingsObj.miniCavaEnabled = v }
+                        SegmentedRow { labelText: dlg.tr("Pill position", "Позиция в плашке"); items: [dlg.tr("Bottom", "Снизу"), dlg.tr("Top", "Сверху")]; currentIndex: settingsObj.miniCavaPos === "top" ? 1 : 0; onActivated: (i) => settingsObj.miniCavaPos = (i === 1 ? "top" : "bottom") }
+                        SegmentedRow { labelText: dlg.tr("Style", "Стиль"); items: [dlg.tr("Bars", "Столбики"), dlg.tr("Capsules", "Капсулы"), dlg.tr("Wave", "Волна")]; currentIndex: settingsObj.cavaRenderMode === "capsules" ? 1 : (settingsObj.cavaRenderMode === "wave" ? 2 : 0); onActivated: (i) => settingsObj.cavaRenderMode = (i === 1 ? "capsules" : (i === 2 ? "wave" : "bars")) }
+                        SegmentedRow { labelText: dlg.tr("Color mode", "Окраска"); items: [dlg.tr("Accent", "Акцент"), dlg.tr("Gradient", "Градиент"), dlg.tr("Rainbow", "Радуга")]; currentIndex: settingsObj.cavaColorMode === "gradient" ? 1 : (settingsObj.cavaColorMode === "rainbow" ? 2 : 0); onActivated: (i) => settingsObj.cavaColorMode = (i === 1 ? "gradient" : (i === 2 ? "rainbow" : "accent")) }
                     }
                     SectionCard {
-                        Text { text: "Параметры спектра"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
-                        AccentSlider { labelText: "Прозрачность полос"; from: 10; to: 100; step: 5; value: settingsObj.cavaOpacity; onMoved: (v) => settingsObj.cavaOpacity = v }
+                        Text { text: dlg.tr("Spectrum Parameters", "Параметры спектра"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        AccentSlider { labelText: dlg.tr("Bar opacity", "Прозрачность полос"); from: 10; to: 100; step: 5; value: settingsObj.cavaOpacity; onMoved: (v) => settingsObj.cavaOpacity = v }
                         RowLayout {
-                            Text { text: "Количество полос"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Bar count", "Количество полос"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             NumBox { from: 16; to: 64; step: 2; value: settingsObj.cavaBars; onModified: (v) => settingsObj.cavaBars = v }
                         }
                         RowLayout {
-                            Text { text: "Частота кадров (FPS)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Framerate (FPS)", "Частота кадров (FPS)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             NumBox { from: 30; to: 144; step: 6; value: settingsObj.cavaFps; onModified: (v) => settingsObj.cavaFps = v }
                         }
                         RowLayout {
-                            Text { text: "Чувствительность (%)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Text { text: dlg.tr("Sensitivity (%)", "Чувствительность (%)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                             NumBox { from: 40; to: 300; step: 10; value: settingsObj.cavaSensitivity; onModified: (v) => settingsObj.cavaSensitivity = v }
                         }
-                        ToggleRow { titleText: "Сглаживание Monstercat"; checked: settingsObj.cavaMonstercat; onToggled: (v) => settingsObj.cavaMonstercat = v }
+                        ToggleRow { titleText: dlg.tr("Monstercat smoothing", "Сглаживание Monstercat"); checked: settingsObj.cavaMonstercat; onToggled: (v) => settingsObj.cavaMonstercat = v }
                     }
                 }
 
                 ColumnLayout {
                     spacing: 10
                     SectionCard {
-                        Text { text: "Интеграция с osu! (stable / lazer / winello)"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
-                        ToggleRow { titleText: "Детектор клиента osu!"; subText: "Показывать значок активной игры в углу карточки"; checked: settingsObj.detectOsuClient; onToggled: (v) => settingsObj.detectOsuClient = v }
-                        ToggleRow { titleText: "Синхронизация текущей карты"; subText: "Отображать играемую карту вместо трека osu!wave"; checked: settingsObj.showOsuMapSync; onToggled: (v) => settingsObj.showOsuMapSync = v }
-                        ToggleRow { titleText: "Автопауза osu!wave"; subText: "Ставить плеер на паузу при запуске osu!"; checked: settingsObj.autoPauseOnOsu; onToggled: (v) => settingsObj.autoPauseOnOsu = v }
+                        Text { text: dlg.tr("osu! Integration (stable / lazer / winello)", "Интеграция с osu! (stable / lazer / winello)"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        ToggleRow { titleText: dlg.tr("osu! client detector", "Детектор клиента osu!"); subText: dlg.tr("Show active game badge on card", "Показывать значок активной игры в углу карточки"); checked: settingsObj.detectOsuClient; onToggled: (v) => settingsObj.detectOsuClient = v }
+                        ToggleRow { titleText: dlg.tr("Sync active beatmap", "Синхронизация текущей карты"); subText: dlg.tr("Display played beatmap instead of osu!wave", "Отображать играемую карту вместо трека osu!wave"); checked: settingsObj.showOsuMapSync; onToggled: (v) => settingsObj.showOsuMapSync = v }
+                        ToggleRow { titleText: dlg.tr("Auto-pause osu!wave", "Автопауза osu!wave"); subText: dlg.tr("Pause player when osu! starts", "Ставить плеер на паузу при запуске osu!"); checked: settingsObj.autoPauseOnOsu; onToggled: (v) => settingsObj.autoPauseOnOsu = v }
                     }
                     Item { Layout.fillHeight: true }
                 }
@@ -498,22 +500,22 @@ Window {
                 ColumnLayout {
                     spacing: 10
                     SectionCard {
-                        Text { text: "Потребление ресурсов (в реальном времени)"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { text: dlg.tr("Resource Usage (Real-time)", "Потребление ресурсов (в реальном времени)"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: OsuWaveEngine.sysStatsText; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold }
                     }
                     SectionCard {
-                        Text { text: "Активные процессы"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { text: dlg.tr("Active Processes", "Активные процессы"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: OsuWaveEngine.processListText; color: "#cbd5e1"; font.pixelSize: 11 }
                         RowLayout {
                             spacing: 8
                             Rectangle {
                                 width: 126; height: 30; radius: 8; color: refMa.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
-                                Text { anchors.centerIn: parent; text: "Обновить замер"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                Text { anchors.centerIn: parent; text: dlg.tr("Refresh", "Обновить замер"); color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
                                 MouseArea { id: refMa; anchors.fill: parent; hoverEnabled: true; onClicked: OsuWaveEngine.refreshSysStats() }
                             }
                             Rectangle {
                                 width: 146; height: 30; radius: 8; color: cavMa.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
-                                Text { anchors.centerIn: parent; text: "Перезапустить Cava"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                Text { anchors.centerIn: parent; text: dlg.tr("Restart Cava", "Перезапустить Cava"); color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
                                 MouseArea { id: cavMa; anchors.fill: parent; hoverEnabled: true; onClicked: { settingsObj.cavaEnabled = !settingsObj.cavaEnabled; settingsObj.cavaEnabled = !settingsObj.cavaEnabled } }
                             }
                         }

@@ -13,6 +13,7 @@ Window {
 
     Settings {
         id: cfg
+        property string lang: "en"
         property bool overFullscreen: true
         property int alignMode: 1
         property int topMargin: 8
@@ -58,6 +59,8 @@ Window {
         property bool autoPauseOnOsu: false
     }
 
+    readonly property bool isRu: cfg.lang === "ru"
+    function tr(en, ru) { return isRu ? ru : en }
     property bool expanded: false
     property real layerShiftY: 0
     property real layerScale: 1.0
@@ -78,7 +81,7 @@ Window {
     readonly property int targetW: expanded ? cfg.fullWidth : cfg.miniWidth
     readonly property int targetH: expanded ? ((isOsuActive && !useOsuMap && !hasActiveMedia) ? 118 : cfg.fullHeight) : cfg.miniHeight
     width: Math.max(cfg.fullWidth, cfg.miniWidth) + 24
-    height: Math.max(cfg.fullHeight, cfg.miniHeight) + 215
+    height: Math.max(cfg.fullHeight, cfg.miniHeight) + 255
 
     function syncLayerShell() { IslandHelper.applyIslandWindow(root, cfg.overFullscreen, cfg.alignMode, cfg.topMargin + cfg.panelOffset); updateMask() }
     function updateMask() {
@@ -503,7 +506,7 @@ Window {
                         }
                         Text {
                             id: badgeLbl
-                            text: (OsuWaveEngine.osuPlaying ? (OsuWaveEngine.osuPaused ? "Пауза • " : "Играет • ") : "В меню • ") + OsuWaveEngine.osuClient
+                            text: (OsuWaveEngine.osuPlaying ? (OsuWaveEngine.osuPaused ? root.tr("Paused • ", "Пауза • ") : root.tr("Playing • ", "Играет • ")) : root.tr("In menu • ", "В меню • ")) + OsuWaveEngine.osuClient
                             color: "#f1f5f9"; font.pixelSize: 10; font.weight: Font.DemiBold
                         }
                     }
@@ -558,7 +561,7 @@ Window {
                     color: mSet.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
-                        Text { Layout.fillWidth: true; text: "Настройки kotsy!wi"; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        Text { Layout.fillWidth: true; text: root.tr("kotsy!wi Settings", "Настройки kotsy!wi"); color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold }
                         Rectangle { width: 7; height: 7; radius: 3.5; color: cfg.accentColor }
                     }
                     MouseArea {
@@ -576,7 +579,7 @@ Window {
                     color: mOvr.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
-                        Text { Layout.fillWidth: true; text: "Поверх фуллскрина"; color: "#e2e8f0"; font.pixelSize: 12 }
+                        Text { Layout.fillWidth: true; text: root.tr("Over fullscreen", "Поверх фуллскрина"); color: "#e2e8f0"; font.pixelSize: 12 }
                         Rectangle {
                             width: 32; height: 18; radius: 9
                             color: cfg.overFullscreen ? cfg.accentColor : "#23293a"
@@ -595,8 +598,23 @@ Window {
                 Rectangle {
                     Layout.fillWidth: true; height: 32; radius: 9
                     color: mHide.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
-                    Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10; text: "Скрыть в трей"; color: "#e2e8f0"; font.pixelSize: 12 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10; text: root.tr("Hide to tray", "Скрыть в трей"); color: "#e2e8f0"; font.pixelSize: 12 }
                     MouseArea { id: mHide; anchors.fill: parent; hoverEnabled: true; onClicked: { ctxPopup.close(); root.hide() } }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true; height: 32; radius: 9
+                    color: mLng.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                        Text { Layout.fillWidth: true; text: root.tr("Language", "Язык"); color: "#e2e8f0"; font.pixelSize: 12 }
+                        Rectangle {
+                            height: 20; radius: 6; width: lngLbl.implicitWidth + 12
+                            color: Qt.rgba(1, 1, 1, 0.08); border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                            Text { id: lngLbl; anchors.centerIn: parent; text: root.isRu ? "RU" : "EN"; color: cfg.accentColor; font.pixelSize: 10; font.weight: Font.Bold }
+                        }
+                    }
+                    MouseArea { id: mLng; anchors.fill: parent; hoverEnabled: true; onClicked: cfg.lang = (root.isRu ? "en" : "ru") }
                 }
 
                 Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.10); Layout.leftMargin: 8; Layout.rightMargin: 8 }
@@ -604,7 +622,7 @@ Window {
                 Rectangle {
                     Layout.fillWidth: true; height: 30; radius: 9
                     color: mQuit.containsMouse ? Qt.rgba(0.95, 0.25, 0.35, 0.22) : "transparent"
-                    Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10; text: "Закрыть kotsy!wi"; color: "#fda4af"; font.pixelSize: 12 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 10; text: root.tr("Quit kotsy!wi", "Закрыть kotsy!wi"); color: "#fda4af"; font.pixelSize: 12 }
                     MouseArea { id: mQuit; anchors.fill: parent; hoverEnabled: true; onClicked: Qt.quit() }
                 }
             }
