@@ -1,51 +1,33 @@
 # kotsy!wi
 
-Free, customizable Dynamic Island music & game overlay for **osu!wave** and **osu!**, built with **C++ / Qt6 / QML**. Supports Linux Wayland always-on-top over fullscreen apps (Windows & more players planned).
+Dynamic Island overlay for **osu!wave** and **osu!** on Linux Wayland (`C++` / `Qt6` / `QML`). Renders always-on-top over fullscreen windows (`wlr-layer-shell`).
 
-## Features
-* **Always-on-top Overlay:** Renders above fullscreen games and windows on Linux Wayland (`wlr-layer-shell`).
-* **osu!wave Sync:** Displays cover art, track metadata, progress bar, and playback controls via MPRIS D-Bus.
-* **osu! Detection:** Detects running `osu!stable` (native/Wine/Winello/Lutris) and `osu!lazer`, shows active map title, difficulty, background art, and live map timer with auto-pause detection.
-* **Cava Audio Visualizer:** Real-time spectrum visualization (`bars`, `capsules`, `wave`) in both collapsed and expanded modes.
-* **Mini-Stickers:** Custom PNG, JPG, WEBP, SVG, or animated GIF stickers in the collapsed pill with zoom, crop, radius, and position controls.
-* **Idle Customization:** Custom text, solid color, or cropped background image when no music is playing.
-* **Bilingual UI:** Instant English / Russian language switch in the right-click context menu.
+## Highlights
+* **Overlay:** Stays above fullscreen apps on KWin, Hyprland, Sway, Wayfire, River, and Labwc.
+* **Music & Game Sync:** MPRIS controls for `osu!wave` plus live map detection, cover art, and auto-pausing timer for `osu!stable` (native/Wine/Winello/Lutris) and `osu!lazer`.
+* **Visualizer & Stickers:** Real-time `cava` spectrum (`bars`, `capsules`, `wave`) and custom pill stickers (`PNG`, `JPG`, `WEBP`, `SVG`, `GIF`).
+* **Bilingual UI:** Instant `EN` / `RU` switch in the context menu, averaging `~90–130 MB` RAM and `~0.8–1.3%` CPU.
 
-## Performance & Resource Usage
-Lightweight native C++ / Qt6 implementation with on-demand settings loading:
-* **Average RAM (PSS):** `~90–130 MB` (including Qt6 Quick scene graph & Cava subprocess)
-* **Average CPU:** `~0.8–1.3%` during active 60–120 FPS visualization
+## Quick Run (Prebuilt Releases)
+Qt6, Kirigami, LayerShellQt, and Noto Sans fonts are bundled inside both release packages. Only `cava` is required on the host system (`sudo pacman -S cava`, `sudo dnf install cava`, `sudo zypper install cava`, or `sudo apt install cava`).
 
-## Supported Environments
-* **Wayland Compositors:** KDE Plasma (KWin), Hyprland, Sway, Wayfire, River, Labwc (any compositor supporting `wlr-layer-shell`).
-* **Audio:** PipeWire or PulseAudio + `cava`.
-
-## Dependencies
-
-**Arch Linux:**
+**AppImage (Recommended):**
 ```bash
-sudo pacman -S cmake ninja clang qt6-base qt6-declarative layer-shell-qt kirigami cava
+chmod +x kotsy-wi-linux-x86_64.AppImage
+./kotsy-wi-linux-x86_64.AppImage
 ```
 
-**Fedora:**
+**Portable Archive:**
 ```bash
-sudo dnf install cmake ninja-build clang qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel kf6-kirigami-devel cava
+tar -xzf kotsy-wi-linux-x86_64-portable.tar.gz
+./kotsy-wi-portable/kotsy-wi
 ```
 
-**openSUSE Tumbleweed:**
-```bash
-sudo zypper install cmake ninja clang qt6-base-devel qt6-declarative-devel qt6-quickcontrols2-devel layer-shell-qt6-devel kf6-kirigami-devel cava
-```
+## Build from Source
+Install build tools and Qt6/Kirigami development libraries for your distro (`cmake`, `ninja`, `clang`, `qt6-base`, `qt6-declarative`, `layer-shell-qt`, `kirigami`, `cava`), then run:
 
-**Ubuntu 24.04+ / Debian Testing:**
-```bash
-sudo apt install cmake ninja-build clang qt6-base-dev qt6-declarative-dev liblayershellqtinterface-dev kf6-kirigami-dev cava
-```
-
-## Build & Install
 ```bash
 cmake -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 cmake --install build
 ```
-The compiled binary will be installed to `~/.local/bin/kotsy-wi`.

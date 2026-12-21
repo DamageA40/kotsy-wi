@@ -414,10 +414,25 @@ Window {
                 }
 
                 RowLayout {
-                    spacing: 1; visible: root.hasActiveMedia && !root.useOsuMap && cfg.showMiniControls
-                    QQC2.ToolButton { background: Item {} icon.name: "media-skip-backward"; icon.color: "#ffffff"; implicitWidth: 22; implicitHeight: 22; onClicked: OsuWaveEngine.previousTrack() }
-                    QQC2.ToolButton { background: Item {} icon.name: root.isPlaying ? "media-playback-pause" : "media-playback-start"; icon.color: "#ffffff"; implicitWidth: 24; implicitHeight: 24; onClicked: OsuWaveEngine.playPause() }
-                    QQC2.ToolButton { background: Item {} icon.name: "media-skip-forward"; icon.color: "#ffffff"; implicitWidth: 22; implicitHeight: 22; onClicked: OsuWaveEngine.nextTrack() }
+                    spacing: 2; visible: root.hasActiveMedia && !root.useOsuMap && cfg.showMiniControls
+                    QQC2.ToolButton {
+                        background: Rectangle { radius: 11; color: parent.hovered ? Qt.rgba(1, 1, 1, 0.14) : "transparent" }
+                        padding: 0; implicitWidth: 22; implicitHeight: 22
+                        icon.name: "media-skip-backward"; icon.color: "#ffffff"; icon.width: 13; icon.height: 13
+                        onClicked: OsuWaveEngine.previousTrack()
+                    }
+                    QQC2.ToolButton {
+                        background: Rectangle { radius: 12; color: parent.hovered ? Qt.rgba(1, 1, 1, 0.16) : "transparent" }
+                        padding: 0; implicitWidth: 24; implicitHeight: 24
+                        icon.name: root.isPlaying ? "media-playback-pause" : "media-playback-start"; icon.color: "#ffffff"; icon.width: 14; icon.height: 14
+                        onClicked: OsuWaveEngine.playPause()
+                    }
+                    QQC2.ToolButton {
+                        background: Rectangle { radius: 11; color: parent.hovered ? Qt.rgba(1, 1, 1, 0.14) : "transparent" }
+                        padding: 0; implicitWidth: 22; implicitHeight: 22
+                        icon.name: "media-skip-forward"; icon.color: "#ffffff"; icon.width: 13; icon.height: 13
+                        onClicked: OsuWaveEngine.nextTrack()
+                    }
                 }
             }
 
