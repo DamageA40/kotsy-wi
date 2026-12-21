@@ -214,7 +214,6 @@ Window {
                     ColumnLayout {
                         spacing: 0
                         Text { text: "kotsy!wi"; color: "#ffffff"; font.pixelSize: 14; font.weight: Font.Bold }
-                        Text { text: "ver 1.0"; color: "#8892a6"; font.pixelSize: 10 }
                     }
                 }
 
