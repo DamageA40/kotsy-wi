@@ -1,0 +1,527 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
+import KotsyWi 1.0
+
+Window {
+    id: dlg
+    property var settingsObj
+    property int activeTab: 0
+    width: 660; height: 510
+    title: "Настройки kotsy!wi"
+    color: "transparent"
+    flags: Qt.FramelessWindowHint
+    visible: false
+
+    function openSettings() { OsuWaveEngine.refreshSysStats(); dlg.show(); dlg.raise() }
+
+    Timer {
+        interval: 1200; running: dlg.visible && dlg.activeTab === 4; repeat: true; triggeredOnStart: true
+        onTriggered: OsuWaveEngine.refreshSysStats()
+    }
+
+    FileDialog {
+        id: bgFileDialog; title: "Выберите фоновое изображение"
+        nameFilters: ["Изображения (*.png *.jpg *.jpeg *.webp)"]
+        onAccepted: settingsObj.idleBgImage = selectedFile
+    }
+
+    FileDialog {
+        id: stickerFileDialog; title: "Выберите мини-изображение или стикер"
+        nameFilters: ["Изображения и стикеры (*.png *.jpg *.jpeg *.webp *.gif *.svg)"]
+        onAccepted: settingsObj.miniStickerUrl = selectedFile
+    }
+
+    component SectionCard: Rectangle {
+        default property alias content: cardCol.data
+        Layout.fillWidth: true
+        implicitHeight: cardCol.implicitHeight + 24
+        radius: 14
+        color: "#161a24"
+        border.color: Qt.rgba(1, 1, 1, 0.12)
+        border.width: 1
+        ColumnLayout {
+            id: cardCol
+            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+            anchors.margins: 12; spacing: 11
+        }
+    }
+
+    component ToggleRow: Item {
+        property string titleText
+        property string subText: ""
+        property bool checked: false
+        signal toggled(bool val)
+        Layout.fillWidth: true
+        implicitHeight: Math.max(24, lblCol.implicitHeight)
+        ColumnLayout {
+            id: lblCol
+            anchors.left: parent.left; anchors.right: swPill.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+            spacing: 1
+            Text { Layout.fillWidth: true; text: titleText; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Medium; elide: Text.ElideRight }
+            Text { Layout.fillWidth: true; visible: subText !== ""; text: subText; color: "#8892a6"; font.pixelSize: 10; elide: Text.ElideRight }
+        }
+        Rectangle {
+            id: swPill
+            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            width: 38; height: 20; radius: 10
+            color: checked ? settingsObj.accentColor : "#23293a"
+            Behavior on color { ColorAnimation { duration: 140 } }
+            Rectangle {
+                width: 16; height: 16; radius: 8; y: 2
+                x: checked ? 20 : 2
+                color: "#ffffff"
+                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            }
+            MouseArea { anchors.fill: parent; onClicked: toggled(!checked) }
+        }
+    }
+
+    component SegmentedRow: RowLayout {
+        property string labelText
+        property var items: []
+        property int currentIndex: 0
+        signal activated(int idx)
+        Layout.fillWidth: true; spacing: 10
+        Text { text: labelText; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Medium; Layout.fillWidth: true }
+        Rectangle {
+            height: 28; radius: 9; color: "#0d1017"; border.color: Qt.rgba(1, 1, 1, 0.12); border.width: 1
+            implicitWidth: segRow.implicitWidth + 6
+            Row {
+                id: segRow; anchors.centerIn: parent; spacing: 3
+                Repeater {
+                    model: items
+                    Rectangle {
+                        height: 22; radius: 6; width: segLbl.implicitWidth + 14
+                        color: currentIndex === index ? settingsObj.accentColor : (segMa.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+                        Text { id: segLbl; anchors.centerIn: parent; text: modelData; color: currentIndex === index ? "#ffffff" : "#94a3b8"; font.pixelSize: 11; font.weight: currentIndex === index ? Font.Bold : Font.Normal }
+                        MouseArea { id: segMa; anchors.fill: parent; hoverEnabled: true; onClicked: activated(index) }
+                    }
+                }
+            }
+        }
+    }
+
+    component NumBox: Rectangle {
+        property int value: 0
+        property int from: 0
+        property int to: 100
+        property int step: 1
+        signal modified(int newVal)
+        width: 96; height: 28; radius: 8
+        color: "#0d1017"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+        RowLayout {
+            anchors.fill: parent; spacing: 0
+            Rectangle {
+                width: 26; height: 26; radius: 7; color: minusMa.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                Text { anchors.centerIn: parent; text: "−"; color: "#cbd5e1"; font.pixelSize: 13; font.weight: Font.Bold }
+                MouseArea { id: minusMa; anchors.fill: parent; hoverEnabled: true; onClicked: modified(Math.max(from, value - step)) }
+            }
+            Text { Layout.fillWidth: true; text: value; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; font.weight: Font.DemiBold }
+            Rectangle {
+                width: 26; height: 26; radius: 7; color: plusMa.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                Text { anchors.centerIn: parent; text: "+"; color: "#cbd5e1"; font.pixelSize: 13; font.weight: Font.Bold }
+                MouseArea { id: plusMa; anchors.fill: parent; hoverEnabled: true; onClicked: modified(Math.min(to, value + step)) }
+            }
+        }
+    }
+
+    component AccentSlider: RowLayout {
+        property string labelText
+        property int value: 50
+        property int from: 0
+        property int to: 100
+        property int step: 5
+        signal moved(int newVal)
+        Layout.fillWidth: true; spacing: 10
+        Text { text: labelText; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Medium; Layout.fillWidth: true }
+        Item {
+            width: 140; height: 22
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
+                Rectangle {
+                    height: parent.height; radius: 2; color: settingsObj.accentColor
+                    width: parent.width * Math.min(1, Math.max(0, (value - from) / Math.max(1, to - from)))
+                }
+            }
+            Rectangle {
+                width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
+                x: (parent.width - width) * Math.min(1, Math.max(0, (value - from) / Math.max(1, to - from)))
+            }
+            MouseArea {
+                anchors.fill: parent
+                function updatePos(mx) {
+                    var ratio = Math.min(1, Math.max(0, mx / width))
+                    var raw = from + ratio * (to - from)
+                    var stepped = Math.round(raw / step) * step
+                    moved(Math.min(to, Math.max(from, stepped)))
+                }
+                onPressed: (m) => updatePos(m.x)
+                onPositionChanged: (m) => { if (pressed) updatePos(m.x) }
+            }
+        }
+        Text { text: value + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 34 }
+    }
+
+    component DarkField: Rectangle {
+        property alias text: input.text
+        property string placeholder: ""
+        signal edited(string val)
+        height: 28; radius: 8; color: "#0d1017"
+        border.color: input.activeFocus ? settingsObj.accentColor : Qt.rgba(1, 1, 1, 0.14); border.width: 1
+        TextInput {
+            id: input
+            anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9
+            verticalAlignment: TextInput.AlignVCenter
+            color: "#ffffff"; selectionColor: settingsObj.accentColor; selectedTextColor: "#ffffff"
+            font.pixelSize: 12; clip: true
+            onTextEdited: edited(text)
+            Text { anchors.fill: parent; verticalAlignment: Text.AlignVCenter; text: placeholder; color: "#64748b"; font.pixelSize: 11; visible: !input.text && !input.activeFocus }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: 16
+        color: "#11141c"
+        border.color: Qt.rgba(1, 1, 1, 0.16)
+        border.width: 1
+
+        DragHandler {
+            target: null
+            onActiveChanged: if (active) dlg.startSystemMove()
+        }
+
+        RowLayout {
+            anchors.fill: parent; anchors.margins: 14; spacing: 14
+
+        Rectangle {
+            Layout.preferredWidth: 164; Layout.fillHeight: true; radius: 14
+            color: "#151923"; border.color: Qt.rgba(1, 1, 1, 0.12); border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 10; spacing: 5
+
+                RowLayout {
+                    Layout.fillWidth: true; Layout.bottomMargin: 8; spacing: 8
+                    Rectangle {
+                        width: 28; height: 28; radius: 8; color: settingsObj.accentColor
+                        Text { anchors.centerIn: parent; text: "k!"; color: "#ffffff"; font.pixelSize: 13; font.weight: Font.Bold }
+                    }
+                    ColumnLayout {
+                        spacing: 0
+                        Text { text: "kotsy!wi"; color: "#ffffff"; font.pixelSize: 14; font.weight: Font.Bold }
+                        Text { text: "ver 1.0"; color: "#8892a6"; font.pixelSize: 10 }
+                    }
+                }
+
+                Repeater {
+                    model: ["Остров", "Без музыки", "Мини-стикер", "Визуализатор", "Синк с osu!", "Система"]
+                    Rectangle {
+                        Layout.fillWidth: true; height: 34; radius: 9
+                        color: dlg.activeTab === index ? Qt.rgba(1, 1, 1, 0.11) : (navMa.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent")
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                            Rectangle { width: 3; height: 14; radius: 1.5; color: dlg.activeTab === index ? settingsObj.accentColor : "transparent" }
+                            Text { Layout.fillWidth: true; text: modelData; color: dlg.activeTab === index ? "#ffffff" : "#cbd5e1"; font.pixelSize: 12; font.weight: dlg.activeTab === index ? Font.DemiBold : Font.Normal }
+                        }
+                        MouseArea { id: navMa; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.activeTab = index }
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                Rectangle {
+                    Layout.fillWidth: true; height: 34; radius: 9
+                    color: doneMa.containsMouse ? Qt.lighter(settingsObj.accentColor, 1.12) : settingsObj.accentColor
+                    Text { anchors.centerIn: parent; text: "Готово"; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Bold }
+                    MouseArea { id: doneMa; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.hide() }
+                }
+            }
+        }
+
+        QQC2.ScrollView {
+            Layout.fillWidth: true; Layout.fillHeight: true; clip: true; contentWidth: availableWidth
+
+            StackLayout {
+                width: parent.width; currentIndex: dlg.activeTab
+
+                ColumnLayout {
+                    spacing: 10
+                    SectionCard {
+                        Text { text: "Поведение и расположение"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        ToggleRow { titleText: "Поверх полноэкранных окон"; subText: "Отображать островок поверх игр в фуллскрине"; checked: settingsObj.overFullscreen; onToggled: (v) => settingsObj.overFullscreen = v }
+                        SegmentedRow { labelText: "Позиция сверху"; items: ["Слева", "Центр", "Справа"]; currentIndex: settingsObj.alignMode; onActivated: (i) => settingsObj.alignMode = i }
+                        RowLayout {
+                            Text { text: "Отступ от края / панели (px)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            NumBox { from: 0; to: 120; value: settingsObj.topMargin; onModified: (v) => settingsObj.topMargin = v }
+                            NumBox { from: 0; to: 120; value: settingsObj.panelOffset; onModified: (v) => settingsObj.panelOffset = v }
+                        }
+                    }
+                    SectionCard {
+                        Text { text: "Размеры и оформление"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        RowLayout {
+                            Text { text: "Ширина / высота плашки (px)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            NumBox { from: 180; to: 650; step: 10; value: settingsObj.miniWidth; onModified: (v) => settingsObj.miniWidth = v }
+                            NumBox { from: 24; to: 64; step: 2; value: settingsObj.miniHeight; onModified: (v) => settingsObj.miniHeight = v }
+                        }
+                        RowLayout {
+                            Text { text: "Акцентный цвет"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Repeater {
+                                model: ["#ff5c93", "#00e5ff", "#a855f7", "#38bdf8", "#f59e0b", "#10b981"]
+                                Rectangle { width: 20; height: 20; radius: 10; color: modelData; border.color: settingsObj.accentColor.toString().toLowerCase() === modelData ? "#ffffff" : "transparent"; border.width: 2; MouseArea { anchors.fill: parent; onClicked: settingsObj.accentColor = modelData } }
+                            }
+                            DarkField { implicitWidth: 82; text: settingsObj.accentColor; onEdited: (v) => { if (v.length === 7 && v[0] === '#') settingsObj.accentColor = v } }
+                        }
+                        AccentSlider { labelText: "Затемнение обложки/фона"; from: 0; to: 85; step: 5; value: settingsObj.coverDim; onMoved: (v) => settingsObj.coverDim = v }
+                        AccentSlider { labelText: "Прозрачность панели кнопок"; from: 0; to: 100; step: 5; value: settingsObj.ctrlBarOpacity; onMoved: (v) => settingsObj.ctrlBarOpacity = v }
+                        ToggleRow { titleText: "Мини-кнопки в плашке"; subText: "Управление треком без раскрытия островка"; checked: settingsObj.showMiniControls; onToggled: (v) => settingsObj.showMiniControls = v }
+                    }
+                }
+
+                ColumnLayout {
+                    spacing: 10
+                    SectionCard {
+                        Text { text: "Текст в режиме ожидания"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        RowLayout {
+                            Text { text: "Заголовок в плашке"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            DarkField { implicitWidth: 210; text: settingsObj.idleTitleText; placeholder: "osu!wave"; onEdited: (v) => settingsObj.idleTitleText = v }
+                        }
+                        RowLayout {
+                            Text { text: "Подзаголовок при раскрытии"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            DarkField { implicitWidth: 210; text: settingsObj.idleSubText; placeholder: "Необязательно"; onEdited: (v) => settingsObj.idleSubText = v }
+                        }
+                    }
+                    SectionCard {
+                        Text { text: "Фон при отсутствии музыки"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        SegmentedRow { labelText: "Тип фона"; items: ["Цвет", "Картинка"]; currentIndex: settingsObj.idleBgMode === "image" ? 1 : 0; onActivated: (i) => settingsObj.idleBgMode = (i === 1 ? "image" : "color") }
+                        RowLayout {
+                            visible: settingsObj.idleBgMode === "color"
+                            Text { text: "Цвет подложки"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Repeater {
+                                model: ["#141822", "#090b10", "#1e1b2e", "#102226", "#261420", "#1f242d"]
+                                Rectangle { width: 20; height: 20; radius: 10; color: modelData; border.color: settingsObj.idleBgColor.toString().toLowerCase() === modelData ? "#ffffff" : "#444"; border.width: 2; MouseArea { anchors.fill: parent; onClicked: settingsObj.idleBgColor = modelData } }
+                            }
+                            DarkField { implicitWidth: 82; text: settingsObj.idleBgColor; onEdited: (v) => { if (v.length === 7 && v[0] === '#') settingsObj.idleBgColor = v } }
+                        }
+                        RowLayout {
+                            visible: settingsObj.idleBgMode === "image"
+                            DarkField { Layout.fillWidth: true; text: settingsObj.idleBgImage; placeholder: "file:///путь/к/картинке.jpg"; onEdited: (v) => settingsObj.idleBgImage = v }
+                            Rectangle {
+                                width: 78; height: 28; radius: 8; color: brwMa.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                Text { anchors.centerIn: parent; text: "Обзор"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                MouseArea { id: brwMa; anchors.fill: parent; hoverEnabled: true; onClicked: bgFileDialog.open() }
+                            }
+                        }
+                        SegmentedRow {
+                            visible: settingsObj.idleBgMode === "image"
+                            labelText: "Режим обрезки"
+                            items: ["Заполнение", "Вписать"]
+                            currentIndex: settingsObj.idleBgFillMode === "fit" ? 1 : 0
+                            onActivated: (i) => settingsObj.idleBgFillMode = (i === 1 ? "fit" : "crop")
+                        }
+                        RowLayout {
+                            visible: settingsObj.idleBgMode === "image"
+                            Layout.fillWidth: true; spacing: 10
+                            Text { text: "Смещение по вертикали"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Item {
+                                width: 140; height: 22
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
+                                    Rectangle {
+                                        height: parent.height; radius: 2; color: settingsObj.accentColor
+                                        width: parent.width * ((settingsObj.idleBgPosY + 50) / 100.0)
+                                    }
+                                }
+                                Rectangle {
+                                    width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
+                                    x: (parent.width - width) * ((settingsObj.idleBgPosY + 50) / 100.0)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    function updateCrop(mx) {
+                                        var ratio = Math.min(1, Math.max(0, mx / width))
+                                        settingsObj.idleBgPosY = Math.round((ratio * 100 - 50) / 5) * 5
+                                    }
+                                    onPressed: (m) => updateCrop(m.x)
+                                    onPositionChanged: (m) => { if (pressed) updateCrop(m.x) }
+                                }
+                            }
+                            Text { text: (settingsObj.idleBgPosY > 0 ? "+" : "") + settingsObj.idleBgPosY + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
+                        }
+                        AccentSlider { labelText: "Затемнение фона"; from: 0; to: 85; step: 5; value: settingsObj.coverDim; onMoved: (v) => settingsObj.coverDim = v }
+                    }
+                }
+
+
+
+                ColumnLayout {
+                    spacing: 10
+                    SectionCard {
+                        Text { text: "Стикер / эмодзи в свёрнутой плашке"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 8
+                            DarkField { Layout.fillWidth: true; text: settingsObj.miniStickerUrl; placeholder: "Путь к PNG / WEBP / GIF..."; onEdited: (v) => settingsObj.miniStickerUrl = v }
+                            Rectangle {
+                                width: 72; height: 28; radius: 8; color: stBrw.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                Text { anchors.centerIn: parent; text: "Обзор"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                MouseArea { id: stBrw; anchors.fill: parent; hoverEnabled: true; onClicked: stickerFileDialog.open() }
+                            }
+                            Rectangle {
+                                visible: settingsObj.miniStickerUrl !== ""
+                                width: 28; height: 28; radius: 8; color: stClr.containsMouse ? Qt.rgba(0.95, 0.25, 0.35, 0.25) : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                Text { anchors.centerIn: parent; text: "✕"; color: "#fda4af"; font.pixelSize: 11; font.weight: Font.Bold }
+                                MouseArea { id: stClr; anchors.fill: parent; hoverEnabled: true; onClicked: settingsObj.miniStickerUrl = "" }
+                            }
+                        }
+                        SegmentedRow {
+                            labelText: "Расположение стикера"
+                            items: ["Слева", "Справа", "Сверху"]
+                            currentIndex: settingsObj.miniStickerPos === "right" ? 1 : (settingsObj.miniStickerPos === "top" ? 2 : 0)
+                            onActivated: (i) => settingsObj.miniStickerPos = (i === 1 ? "right" : (i === 2 ? "top" : "left"))
+                        }
+                        RowLayout {
+                            Text { text: "Размер области (px)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            NumBox { from: 16; to: 36; step: 2; value: settingsObj.miniStickerSize; onModified: (v) => settingsObj.miniStickerSize = v }
+                        }
+                    }
+                    SectionCard {
+                        visible: settingsObj.miniStickerUrl !== ""
+                        Text { text: "Кадрирование и масштаб стикера"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        SegmentedRow {
+                            labelText: "Режим обрезки"
+                            items: ["Вписать", "Заполнение"]
+                            currentIndex: settingsObj.miniStickerFit === "crop" ? 1 : 0
+                            onActivated: (i) => settingsObj.miniStickerFit = (i === 1 ? "crop" : "fit")
+                        }
+                        AccentSlider {
+                            labelText: "Масштаб (зум)"
+                            from: 50; to: 200; step: 5
+                            value: settingsObj.miniStickerZoom
+                            onMoved: (v) => settingsObj.miniStickerZoom = v
+                        }
+                        AccentSlider {
+                            labelText: "Скругление краёв (для JPG)"
+                            from: 0; to: 50; step: 5
+                            value: settingsObj.miniStickerRadius
+                            onMoved: (v) => settingsObj.miniStickerRadius = v
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 10
+                            Text { text: "Смещение по горизонтали (X)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Item {
+                                width: 140; height: 22
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
+                                    Rectangle { height: parent.height; radius: 2; color: settingsObj.accentColor; width: parent.width * ((settingsObj.miniStickerOffsetX + 50) / 100.0) }
+                                }
+                                Rectangle {
+                                    width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
+                                    x: (parent.width - width) * ((settingsObj.miniStickerOffsetX + 50) / 100.0)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    function upd(mx) { settingsObj.miniStickerOffsetX = Math.round((Math.min(1, Math.max(0, mx / width)) * 100 - 50) / 5) * 5 }
+                                    onPressed: (m) => upd(m.x)
+                                    onPositionChanged: (m) => { if (pressed) upd(m.x) }
+                                }
+                            }
+                            Text { text: (settingsObj.miniStickerOffsetX > 0 ? "+" : "") + settingsObj.miniStickerOffsetX + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 10
+                            Text { text: "Смещение по вертикали (Y)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Item {
+                                width: 140; height: 22
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
+                                    Rectangle { height: parent.height; radius: 2; color: settingsObj.accentColor; width: parent.width * ((settingsObj.miniStickerOffsetY + 50) / 100.0) }
+                                }
+                                Rectangle {
+                                    width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
+                                    x: (parent.width - width) * ((settingsObj.miniStickerOffsetY + 50) / 100.0)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    function upd(mx) { settingsObj.miniStickerOffsetY = Math.round((Math.min(1, Math.max(0, mx / width)) * 100 - 50) / 5) * 5 }
+                                    onPressed: (m) => upd(m.x)
+                                    onPositionChanged: (m) => { if (pressed) upd(m.x) }
+                                }
+                            }
+                            Text { text: (settingsObj.miniStickerOffsetY > 0 ? "+" : "") + settingsObj.miniStickerOffsetY + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+
+                ColumnLayout {
+                    spacing: 10
+                    SectionCard {
+                        Text { text: "Отображение Cava"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        ToggleRow { titleText: "В раскрытом островке"; checked: settingsObj.cavaEnabled; onToggled: (v) => settingsObj.cavaEnabled = v }
+                        ToggleRow { titleText: "В свёрнутой плашке"; checked: settingsObj.miniCavaEnabled; onToggled: (v) => settingsObj.miniCavaEnabled = v }
+                        SegmentedRow { labelText: "Позиция в плашке"; items: ["Снизу", "Сверху"]; currentIndex: settingsObj.miniCavaPos === "top" ? 1 : 0; onActivated: (i) => settingsObj.miniCavaPos = (i === 1 ? "top" : "bottom") }
+                        SegmentedRow { labelText: "Стиль"; items: ["Столбики", "Капсулы", "Волна"]; currentIndex: settingsObj.cavaRenderMode === "capsules" ? 1 : (settingsObj.cavaRenderMode === "wave" ? 2 : 0); onActivated: (i) => settingsObj.cavaRenderMode = (i === 1 ? "capsules" : (i === 2 ? "wave" : "bars")) }
+                        SegmentedRow { labelText: "Окраска"; items: ["Акцент", "Градиент", "Радуга"]; currentIndex: settingsObj.cavaColorMode === "gradient" ? 1 : (settingsObj.cavaColorMode === "rainbow" ? 2 : 0); onActivated: (i) => settingsObj.cavaColorMode = (i === 1 ? "gradient" : (i === 2 ? "rainbow" : "accent")) }
+                    }
+                    SectionCard {
+                        Text { text: "Параметры спектра"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        AccentSlider { labelText: "Прозрачность полос"; from: 10; to: 100; step: 5; value: settingsObj.cavaOpacity; onMoved: (v) => settingsObj.cavaOpacity = v }
+                        RowLayout {
+                            Text { text: "Количество полос"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            NumBox { from: 16; to: 64; step: 2; value: settingsObj.cavaBars; onModified: (v) => settingsObj.cavaBars = v }
+                        }
+                        RowLayout {
+                            Text { text: "Частота кадров (FPS)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            NumBox { from: 30; to: 144; step: 6; value: settingsObj.cavaFps; onModified: (v) => settingsObj.cavaFps = v }
+                        }
+                        RowLayout {
+                            Text { text: "Чувствительность (%)"; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            NumBox { from: 40; to: 300; step: 10; value: settingsObj.cavaSensitivity; onModified: (v) => settingsObj.cavaSensitivity = v }
+                        }
+                        ToggleRow { titleText: "Сглаживание Monstercat"; checked: settingsObj.cavaMonstercat; onToggled: (v) => settingsObj.cavaMonstercat = v }
+                    }
+                }
+
+                ColumnLayout {
+                    spacing: 10
+                    SectionCard {
+                        Text { text: "Интеграция с osu! (stable / lazer / winello)"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        ToggleRow { titleText: "Детектор клиента osu!"; subText: "Показывать значок активной игры в углу карточки"; checked: settingsObj.detectOsuClient; onToggled: (v) => settingsObj.detectOsuClient = v }
+                        ToggleRow { titleText: "Синхронизация текущей карты"; subText: "Отображать играемую карту вместо трека osu!wave"; checked: settingsObj.showOsuMapSync; onToggled: (v) => settingsObj.showOsuMapSync = v }
+                        ToggleRow { titleText: "Автопауза osu!wave"; subText: "Ставить плеер на паузу при запуске osu!"; checked: settingsObj.autoPauseOnOsu; onToggled: (v) => settingsObj.autoPauseOnOsu = v }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+
+                ColumnLayout {
+                    spacing: 10
+                    SectionCard {
+                        Text { text: "Потребление ресурсов (в реальном времени)"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: OsuWaveEngine.sysStatsText; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    }
+                    SectionCard {
+                        Text { text: "Активные процессы"; color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: OsuWaveEngine.processListText; color: "#cbd5e1"; font.pixelSize: 11 }
+                        RowLayout {
+                            spacing: 8
+                            Rectangle {
+                                width: 126; height: 30; radius: 8; color: refMa.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                Text { anchors.centerIn: parent; text: "Обновить замер"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                MouseArea { id: refMa; anchors.fill: parent; hoverEnabled: true; onClicked: OsuWaveEngine.refreshSysStats() }
+                            }
+                            Rectangle {
+                                width: 146; height: 30; radius: 8; color: cavMa.containsMouse ? "#252b3b" : "#1d2230"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                Text { anchors.centerIn: parent; text: "Перезапустить Cava"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                MouseArea { id: cavMa; anchors.fill: parent; hoverEnabled: true; onClicked: { settingsObj.cavaEnabled = !settingsObj.cavaEnabled; settingsObj.cavaEnabled = !settingsObj.cavaEnabled } }
+                            }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+            }
+            }
+        }
+    }
+}

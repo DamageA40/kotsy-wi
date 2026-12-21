@@ -1,0 +1,145 @@
+#include "osudetector.h"
+#pragma once
+#include <QObject>
+#include <QTimer>
+#include <QProcess>
+#include <QNetworkAccessManager>
+#include <QVariantList>
+#include <QHash>
+#include <QSet>
+#include <QQmlEngine>
+
+struct MapInfo {
+    QString title;
+    QString artist;
+    QString version;
+    QString coverVal;
+};
+
+class OsuWaveEngine : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(QString playerBus READ playerBus NOTIFY metadataChanged)
+    Q_PROPERTY(QString title READ title NOTIFY metadataChanged)
+    Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
+    Q_PROPERTY(QString artUrl READ artUrl NOTIFY metadataChanged)
+    Q_PROPERTY(QString status READ status NOTIFY metadataChanged)
+    Q_PROPERTY(double positionSec READ positionSec NOTIFY positionChanged)
+    Q_PROPERTY(double lengthSec READ lengthSec NOTIFY metadataChanged)
+    Q_PROPERTY(QVariantList bars READ bars NOTIFY barsChanged)
+    Q_PROPERTY(QString osuClient READ osuClient NOTIFY osuStateChanged)
+    Q_PROPERTY(QString osuMapTitle READ osuMapTitle NOTIFY osuStateChanged)
+    Q_PROPERTY(QString osuMapDiff READ osuMapDiff NOTIFY osuStateChanged)
+    Q_PROPERTY(QString osuMapArt READ osuMapArt NOTIFY osuStateChanged)
+    Q_PROPERTY(bool osuPlaying READ osuPlaying NOTIFY osuStateChanged)
+    Q_PROPERTY(bool osuPaused READ osuPaused NOTIFY osuStateChanged)
+    Q_PROPERTY(double osuPosSec READ osuPosSec NOTIFY osuPosChanged)
+    Q_PROPERTY(double osuLenSec READ osuLenSec NOTIFY osuStateChanged)
+    Q_PROPERTY(QString sysStatsText READ sysStatsText NOTIFY sysStatsChanged)
+    Q_PROPERTY(QString processListText READ processListText NOTIFY sysStatsChanged)
+
+public:
+    explicit OsuWaveEngine(QObject *parent = nullptr);
+    ~OsuWaveEngine() override;
+
+    QString playerBus() const { return m_playerBus; }
+    QString title() const { return m_title; }
+    QString artist() const { return m_artist; }
+    QString artUrl() const { return m_artUrl; }
+    QString status() const { return m_status; }
+    double positionSec() const { return m_positionSec; }
+    double lengthSec() const { return m_lengthSec; }
+    QVariantList bars() const { return m_bars; }
+    QString osuClient() const { return m_osuClient; }
+    QString osuMapTitle() const { return m_osuMapTitle; }
+    QString osuMapDiff() const { return m_osuMapDiff; }
+    QString osuMapArt() const { return m_osuMapArt; }
+    bool osuPlaying() const { return m_osuPlaying; }
+    bool osuPaused() const { return m_osuPaused; }
+    double osuPosSec() const { return m_osuPosSec; }
+    double osuLenSec() const { return m_osuLenSec; }
+    QString sysStatsText() const { return m_sysStatsText; }
+    QString processListText() const { return m_processListText; }
+
+    Q_INVOKABLE void playPause();
+    Q_INVOKABLE void nextTrack();
+    Q_INVOKABLE void previousTrack();
+    Q_INVOKABLE void seekTo(double seconds);
+    Q_INVOKABLE void configureCava(bool enabled, int fps, int bars, bool monstercat,
+                                   bool waves, int noise, int lowFreq, int highFreq, int sens);
+    Q_INVOKABLE void configureOsuDetect(bool detectClient, bool showMap, bool autoPause);
+    Q_INVOKABLE void refreshSysStats();
+    Q_INVOKABLE void captureBaseMemory();
+    Q_INVOKABLE void setSettingsOpen(bool open);
+
+signals:
+    void metadataChanged();
+    void positionChanged();
+    void barsChanged();
+    void osuStateChanged();
+    void osuPosChanged();
+    void sysStatsChanged();
+
+private slots:
+    void pollMpris();
+    void readCavaOutput();
+    void restartCavaProcess();
+
+private:
+    QString findOsuWaveService() const;
+    QString resolveCover(const QString &artist, const QString &title);
+    QString resolveCoverByVal(const QString &val);
+    void rebuildLibraryIndex();
+    void downloadBeatmapCover(const QString &setId, const QString &destPath);
+    void pollOsuGame();
+    static QString normalizeKey(const QString &s);
+
+    QTimer m_pollTimer;
+    QTimer m_cavaRestartDebounce;
+    QProcess *m_cavaProc = nullptr;
+    QNetworkAccessManager m_nam;
+
+    QString m_playerBus;
+    QString m_title = QStringLiteral("osu!wave");
+    QString m_artist;
+    QString m_artUrl;
+    QString m_status = QStringLiteral("Stopped");
+    double m_positionSec = 0.0;
+    double m_lengthSec = 0.0;
+    QVariantList m_bars;
+
+    QString m_osuClient;
+    QString m_osuMapTitle;
+    QString m_osuMapDiff;
+    QString m_osuMapArt;
+    bool m_osuPlaying = false;
+    double m_osuPosSec = 0.0;
+    double m_osuLenSec = 0.0;
+    qint64 m_osuPlayStartMs = 0;
+    qint64 m_lastAudioSoundMs = 0;
+    qint64 m_lastPosTickMs = 0;
+    bool m_osuPaused = false;
+    QString m_lastWindowTitle;
+    QString m_cachedSongsDir;
+    QStringList m_songSubDirs;
+    qint64 m_songDirsScanMs = 0;
+    OsuDetector m_detector;
+    QString m_sysStatsText;
+    QString m_processListText;
+    quint64 m_prevProcTicks = 0;
+    double m_baseSelfMb = 0.0;
+    bool m_settingsOpen = false;
+    qint64 m_prevTimeMs = 0;
+    bool m_detectOsuClient = true;
+    bool m_showOsuMap = false;
+    bool m_autoPauseOnOsu = false;
+    bool m_wasOsuRunning = false;
+
+    qint64 m_libMtime = 0;
+    QHash<QString, QString> m_byKey;
+    QHash<QString, MapInfo> m_byFileHash;
+    QSet<QString> m_activeDownloads;
+    bool m_cavaEnabled = true;
+};
