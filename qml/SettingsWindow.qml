@@ -333,12 +333,12 @@ Window {
                                     anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
                                     Rectangle {
                                         height: parent.height; radius: 2; color: settingsObj.accentColor
-                                        width: parent.width * ((settingsObj.idleBgPosY + 50) / 100.0)
+                                        width: parent.width * (((settingsObj ? settingsObj.idleBgPosY : 0) + 50) / 100.0)
                                     }
                                 }
                                 Rectangle {
                                     width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
-                                    x: (parent.width - width) * ((settingsObj.idleBgPosY + 50) / 100.0)
+                                    x: (parent.width - width) * (((settingsObj ? settingsObj.idleBgPosY : 0) + 50) / 100.0)
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -350,7 +350,7 @@ Window {
                                     onPositionChanged: (m) => { if (pressed) updateCrop(m.x) }
                                 }
                             }
-                            Text { text: (settingsObj.idleBgPosY > 0 ? "+" : "") + settingsObj.idleBgPosY + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
+                            Text { text: ((settingsObj ? settingsObj.idleBgPosY : 0) > 0 ? "+" : "") + (settingsObj ? settingsObj.idleBgPosY : 0) + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
                         }
                         AccentSlider { labelText: dlg.tr("Background dim", "Затемнение фона"); from: 0; to: 85; step: 5; value: settingsObj.coverDim; onMoved: (v) => settingsObj.coverDim = v }
                     }
@@ -416,11 +416,11 @@ Window {
                                 width: 140; height: 22
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
-                                    Rectangle { height: parent.height; radius: 2; color: settingsObj.accentColor; width: parent.width * ((settingsObj.miniStickerOffsetX + 50) / 100.0) }
+                                    Rectangle { height: parent.height; radius: 2; color: settingsObj.accentColor; width: parent.width * (((settingsObj ? settingsObj.miniStickerOffsetX : 0) + 50) / 100.0) }
                                 }
                                 Rectangle {
                                     width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
-                                    x: (parent.width - width) * ((settingsObj.miniStickerOffsetX + 50) / 100.0)
+                                    x: (parent.width - width) * (((settingsObj ? settingsObj.miniStickerOffsetX : 0) + 50) / 100.0)
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -429,7 +429,7 @@ Window {
                                     onPositionChanged: (m) => { if (pressed) upd(m.x) }
                                 }
                             }
-                            Text { text: (settingsObj.miniStickerOffsetX > 0 ? "+" : "") + settingsObj.miniStickerOffsetX + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
+                            Text { text: ((settingsObj ? settingsObj.miniStickerOffsetX : 0) > 0 ? "+" : "") + (settingsObj ? settingsObj.miniStickerOffsetX : 0) + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
                         }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 10
@@ -438,11 +438,11 @@ Window {
                                 width: 140; height: 22
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
-                                    Rectangle { height: parent.height; radius: 2; color: settingsObj.accentColor; width: parent.width * ((settingsObj.miniStickerOffsetY + 50) / 100.0) }
+                                    Rectangle { height: parent.height; radius: 2; color: settingsObj.accentColor; width: parent.width * (((settingsObj ? settingsObj.miniStickerOffsetY : 0) + 50) / 100.0) }
                                 }
                                 Rectangle {
                                     width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
-                                    x: (parent.width - width) * ((settingsObj.miniStickerOffsetY + 50) / 100.0)
+                                    x: (parent.width - width) * (((settingsObj ? settingsObj.miniStickerOffsetY : 0) + 50) / 100.0)
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -451,7 +451,7 @@ Window {
                                     onPositionChanged: (m) => { if (pressed) upd(m.x) }
                                 }
                             }
-                            Text { text: (settingsObj.miniStickerOffsetY > 0 ? "+" : "") + settingsObj.miniStickerOffsetY + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
+                            Text { text: ((settingsObj ? settingsObj.miniStickerOffsetY : 0) > 0 ? "+" : "") + (settingsObj ? settingsObj.miniStickerOffsetY : 0) + "%"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 36 }
                         }
                     }
                     Item { Layout.fillHeight: true }
