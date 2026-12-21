@@ -116,13 +116,14 @@ Window {
         }
     }
 
-    Component.onCompleted: { syncLayerShell(); syncEngine() }
+    Component.onCompleted: { OsuWaveEngine.lang = cfg.lang; syncLayerShell(); syncEngine() }
     onVisibleChanged: if (visible) syncLayerShell()
     onWidthChanged: syncLayerShell()
     onHeightChanged: syncLayerShell()
 
     Connections {
         target: cfg
+        function onLangChanged() { OsuWaveEngine.lang = cfg.lang }
         function onOverFullscreenChanged() { floatTransitionAnim.restart() }
         function onAlignModeChanged() { floatTransitionAnim.restart() }
         function onTopMarginChanged() { root.syncLayerShell() }

@@ -24,14 +24,14 @@ Window {
     }
 
     FileDialog {
-        id: bgFileDialog; title: "Выберите фоновое изображение"
-        nameFilters: ["Изображения (*.png *.jpg *.jpeg *.webp)"]
+        id: bgFileDialog; title: dlg.tr("Select background image", "Выберите фоновое изображение")
+        nameFilters: [dlg.tr("Images (*.png *.jpg *.jpeg *.webp)", "Изображения (*.png *.jpg *.jpeg *.webp)")]
         onAccepted: settingsObj.idleBgImage = selectedFile
     }
 
     FileDialog {
-        id: stickerFileDialog; title: "Выберите мини-изображение или стикер"
-        nameFilters: ["Изображения и стикеры (*.png *.jpg *.jpeg *.webp *.gif *.svg)"]
+        id: stickerFileDialog; title: dlg.tr("Select mini-image or sticker", "Выберите мини-изображение или стикер")
+        nameFilters: [dlg.tr("Images & Stickers (*.png *.jpg *.jpeg *.webp *.gif *.svg)", "Изображения и стикеры (*.png *.jpg *.jpeg *.webp *.gif *.svg)")]
         onAccepted: settingsObj.miniStickerUrl = selectedFile
     }
 

@@ -38,6 +38,7 @@ class OsuWaveEngine : public QObject {
     Q_PROPERTY(double osuPosSec READ osuPosSec NOTIFY osuPosChanged)
     Q_PROPERTY(double osuLenSec READ osuLenSec NOTIFY osuStateChanged)
     Q_PROPERTY(QString sysStatsText READ sysStatsText NOTIFY sysStatsChanged)
+    Q_PROPERTY(QString lang READ lang WRITE setLang NOTIFY langChanged)
     Q_PROPERTY(QString processListText READ processListText NOTIFY sysStatsChanged)
 
 public:
@@ -61,6 +62,8 @@ public:
     double osuPosSec() const { return m_osuPosSec; }
     double osuLenSec() const { return m_osuLenSec; }
     QString sysStatsText() const { return m_sysStatsText; }
+    QString lang() const { return m_lang; }
+    void setLang(const QString &l) { if (m_lang != l) { m_lang = l; emit langChanged(); refreshSysStats(); } }
     QString processListText() const { return m_processListText; }
 
     Q_INVOKABLE void playPause();
@@ -81,6 +84,7 @@ signals:
     void osuStateChanged();
     void osuPosChanged();
     void sysStatsChanged();
+    void langChanged();
 
 private slots:
     void pollMpris();
@@ -127,6 +131,7 @@ private:
     qint64 m_songDirsScanMs = 0;
     OsuDetector m_detector;
     QString m_sysStatsText;
+    QString m_lang = QStringLiteral("en");
     QString m_processListText;
     quint64 m_prevProcTicks = 0;
     double m_baseSelfMb = 0.0;

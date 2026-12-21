@@ -68,7 +68,11 @@ static QString findOsuSongsDir() {
     const QStringList candidates = {
         home + QStringLiteral("/.local/share/osu-wine/osu!/Songs"),
         home + QStringLiteral("/.local/share/winello/osu!/Songs"),
+        home + QStringLiteral("/Games/osu/drive_c/osu!/Songs"),
+        home + QStringLiteral("/Games/osu!/drive_c/osu!/Songs"),
         home + QStringLiteral("/.wine/drive_c/osu!/Songs"),
+        home + QStringLiteral("/.wine/drive_c/Program Files (x86)/osu!/Songs"),
+        home + QStringLiteral("/.wine/drive_c/Program Files/osu!/Songs"),
         home + QStringLiteral("/osu!/Songs")
     };
     for (const QString &c : candidates) {
@@ -450,6 +454,7 @@ void OsuWaveEngine::setSettingsOpen(bool open) {
 }
 
 void OsuWaveEngine::refreshSysStats() {
+    const bool ru = (m_lang == QLatin1String("ru"));
     const qint64 selfPid = getpid();
     const qint64 cavaPid = (m_cavaProc && m_cavaProc->state() == QProcess::Running) ? m_cavaProc->processId() : 0;
     const double totalSelfMb = readProcPssMb(selfPid);
@@ -469,18 +474,34 @@ void OsuWaveEngine::refreshSysStats() {
     m_prevProcTicks = nowTicks;
     m_prevTimeMs = nowMs;
 
-    m_sysStatsText = QStringLiteral("RAM: %1 МБ (остров: %2, настройки: +%3, cava: %4) | CPU: %5%")
-        .arg(totalSelfMb + cavaMb, 0, 'f', 1)
-        .arg(islandMb, 0, 'f', 1)
-        .arg(settingsMb, 0, 'f', 1)
-        .arg(cavaMb, 0, 'f', 1)
-        .arg(cpuTotalPct, 0, 'f', 2);
+    if (ru) {
+        m_sysStatsText = QStringLiteral("RAM: %1 МБ (остров: %2, настройки: +%3, cava: %4) | CPU: %5%")
+            .arg(totalSelfMb + cavaMb, 0, 'f', 1)
+            .arg(islandMb, 0, 'f', 1)
+            .arg(settingsMb, 0, 'f', 1)
+            .arg(cavaMb, 0, 'f', 1)
+            .arg(cpuTotalPct, 0, 'f', 2);
+    } else {
+        m_sysStatsText = QStringLiteral("RAM: %1 MB (island: %2, settings: +%3, cava: %4) | CPU: %5%")
+            .arg(totalSelfMb + cavaMb, 0, 'f', 1)
+            .arg(islandMb, 0, 'f', 1)
+            .arg(settingsMb, 0, 'f', 1)
+            .arg(cavaMb, 0, 'f', 1)
+            .arg(cpuTotalPct, 0, 'f', 2);
+    }
 
     QStringList procs;
-    procs << QStringLiteral("• kotsy-wi (PID %1) — остров (%2 МБ) + окно настроек (+%3 МБ)")
-                 .arg(selfPid).arg(islandMb, 0, 'f', 1).arg(settingsMb, 0, 'f', 1);
-    procs << (cavaPid > 0 ? QStringLiteral("• cava (PID %1) — захват спектра PipeWire (%2 МБ)").arg(cavaPid).arg(cavaMb, 0, 'f', 1)
-                          : QStringLiteral("• cava — остановлен"));
+    if (ru) {
+        procs << QStringLiteral("• kotsy-wi (PID %1) — остров (%2 МБ) + окно настроек (+%3 МБ)")
+                     .arg(selfPid).arg(islandMb, 0, 'f', 1).arg(settingsMb, 0, 'f', 1);
+        procs << (cavaPid > 0 ? QStringLiteral("• cava (PID %1) — захват спектра (%2 МБ)").arg(cavaPid).arg(cavaMb, 0, 'f', 1)
+                              : QStringLiteral("• cava — остановлен"));
+    } else {
+        procs << QStringLiteral("• kotsy-wi (PID %1) — island (%2 MB) + settings (+%3 MB)")
+                     .arg(selfPid).arg(islandMb, 0, 'f', 1).arg(settingsMb, 0, 'f', 1);
+        procs << (cavaPid > 0 ? QStringLiteral("• cava (PID %1) — audio spectrum (%2 MB)").arg(cavaPid).arg(cavaMb, 0, 'f', 1)
+                              : QStringLiteral("• cava — stopped"));
+    }
     m_processListText = procs.join(QLatin1Char('\n'));
     emit sysStatsChanged();
 }

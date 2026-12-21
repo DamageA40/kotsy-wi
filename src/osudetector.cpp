@@ -1,3 +1,4 @@
+#include <QStandardPaths>
 #include "osudetector.h"
 #include <QDir>
 #include <QFile>
@@ -17,6 +18,7 @@ static bool isZombieProcess(const QString &pidStr) {
 }
 
 static QString queryLinuxOsuWindowTitle() {
+    if (QStandardPaths::findExecutable(QStringLiteral("xprop")).isEmpty()) return {};
     for (const char *dVal : {"1", "0"}) {
         QProcess p;
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
