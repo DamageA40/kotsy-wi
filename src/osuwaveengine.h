@@ -39,7 +39,17 @@ class OsuWaveEngine : public QObject {
     Q_PROPERTY(double osuLenSec READ osuLenSec NOTIFY osuStateChanged)
     Q_PROPERTY(QString sysStatsText READ sysStatsText NOTIFY sysStatsChanged)
     Q_PROPERTY(QString lang READ lang WRITE setLang NOTIFY langChanged)
+    Q_PROPERTY(bool crosshairFeatureEnabled READ crosshairFeatureEnabled WRITE setCrosshairFeatureEnabled NOTIFY crosshairFeatureChanged)
+    Q_PROPERTY(bool crosshairAutoActive READ crosshairAutoActive NOTIFY crosshairAutoChanged)
+    Q_PROPERTY(bool rmbPressed READ rmbPressed NOTIFY rmbPressedChanged)
+    Q_PROPERTY(QString gameMarginsJson READ gameMarginsJson WRITE setGameMarginsJson NOTIFY gameMarginsChanged)
+    Q_PROPERTY(int activeGameTopMargin READ activeGameTopMargin NOTIFY gameMarginsChanged)
+    Q_PROPERTY(QString crosshairProcessList READ crosshairProcessList WRITE setCrosshairProcessList NOTIFY crosshairAutoChanged)
+    Q_PROPERTY(QString crosshairHotkey READ crosshairHotkey WRITE setCrosshairHotkey NOTIFY crosshairHotkeyChanged)
     Q_PROPERTY(QString processListText READ processListText NOTIFY sysStatsChanged)
+    Q_PROPERTY(QString sysComponentsJson READ sysComponentsJson NOTIFY sysStatsChanged)
+    Q_PROPERTY(QString sysSummaryJson READ sysSummaryJson NOTIFY sysStatsChanged)
+    Q_PROPERTY(bool uiWindowsLoaded READ uiWindowsLoaded WRITE setUiWindowsLoaded NOTIFY sysStatsChanged)
 
 public:
     explicit OsuWaveEngine(QObject *parent = nullptr);
@@ -64,7 +74,28 @@ public:
     QString sysStatsText() const { return m_sysStatsText; }
     QString lang() const { return m_lang; }
     void setLang(const QString &l) { if (m_lang != l) { m_lang = l; emit langChanged(); refreshSysStats(); } }
+
+    bool crosshairFeatureEnabled() const { return m_crosshairFeatureEnabled; }
+    void setCrosshairFeatureEnabled(bool en);
+    bool crosshairAutoActive() const { return m_crosshairAutoActive; }
+    bool rmbPressed() const { return m_rmbPressed; }
+    QString gameMarginsJson() const { return m_gameMarginsJson; }
+    void setGameMarginsJson(const QString &json);
+    int activeGameTopMargin() const { return m_activeGameTopMargin; }
+    QString crosshairProcessList() const { return m_crosshairProcessList; }
+    void setCrosshairProcessList(const QString &list);
+    QString crosshairHotkey() const { return m_crosshairHotkey; }
+    void setCrosshairHotkey(const QString &hk);
+    Q_INVOKABLE QString loadConfigJson();
+    Q_INVOKABLE void saveConfigJson(const QString &json);
+public Q_SLOTS:
+    Q_SCRIPTABLE void notifyActiveWindow(int pid, const QString &resClass, const QString &caption);
+
     QString processListText() const { return m_processListText; }
+    QString sysComponentsJson() const { return m_sysComponentsJson; }
+    QString sysSummaryJson() const { return m_sysSummaryJson; }
+    bool uiWindowsLoaded() const { return m_uiWindowsLoaded; }
+    void setUiWindowsLoaded(bool v) { if (m_uiWindowsLoaded != v) { m_uiWindowsLoaded = v; refreshSysStats(); } }
 
     Q_INVOKABLE void playPause();
     Q_INVOKABLE void nextTrack();
@@ -85,6 +116,12 @@ signals:
     void osuPosChanged();
     void sysStatsChanged();
     void langChanged();
+    void crosshairFeatureChanged();
+    void crosshairAutoChanged();
+    void rmbPressedChanged();
+    void gameMarginsChanged();
+    void crosshairHotkeyChanged();
+    void toggleCrosshairRequested();
 
 private slots:
     void pollMpris();
@@ -132,7 +169,25 @@ private:
     OsuDetector m_detector;
     QString m_sysStatsText;
     QString m_lang = QStringLiteral("en");
+    bool m_crosshairFeatureEnabled = false;
+    bool m_crosshairAutoActive = false;
+    bool m_rmbPressed = false;
+    QString m_gameMarginsJson;
+    int m_activeGameTopMargin = -1;
+    int m_kwinActivePid = -1;
+    QString m_kwinActiveClass;
+    QString m_kwinActiveTitle;
+    bool m_kwinHookInstalled = false;
+    void installKwinActiveWindowHook();
+    QString m_crosshairProcessList;
+    QString m_crosshairHotkey = QStringLiteral("Alt+Shift+Return");
+    QTimer m_hotkeyTimer;
+    bool m_hotkeyWasDown = false;
+    void pollCrosshairTriggers();
     QString m_processListText;
+    QString m_sysComponentsJson = QStringLiteral("[]");
+    QString m_sysSummaryJson = QStringLiteral("{}");
+    bool m_uiWindowsLoaded = false;
     quint64 m_prevProcTicks = 0;
     double m_baseSelfMb = 0.0;
     bool m_settingsOpen = false;

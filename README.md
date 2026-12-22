@@ -1,15 +1,16 @@
 # kotsy!wi
 
-Dynamic Island overlay for **osu!wave** and **osu!** on Linux Wayland (`C++` / `Qt6` / `QML`). Renders always-on-top over fullscreen windows (`wlr-layer-shell`).
+Dynamic Island & customizable crosshair overlay for **osu!wave**, **osu!**, and games on Linux Wayland (`C++` / `Qt6` / `QML`). Renders always-on-top over fullscreen windows (`wlr-layer-shell`).
 
 ## Highlights
-* **Overlay:** Stays above fullscreen apps on KWin, Hyprland, Sway, Wayfire, River, and Labwc.
+* **Overlay, Dynamic Margins & Free Drag:** Stays above fullscreen apps on KWin, Hyprland, Sway, Wayfire, River, and Labwc, with per-game animated top margins and an experimental free-drag placement mode with grid guides.
 * **Music & Game Sync:** MPRIS controls for `osu!wave` plus live map detection, cover art, and auto-pausing timer for `osu!stable` (native/Wine/Winello/Lutris) and `osu!lazer`.
-* **Visualizer & Stickers:** Real-time `cava` spectrum (`bars`, `capsules`, `wave`) and custom pill stickers (`PNG`, `JPG`, `WEBP`, `SVG`, `GIF`).
-* **Bilingual UI:** Instant `EN` / `RU` switch in the context menu, averaging `~90–130 MB` RAM and `~0.8–1.3%` CPU.
+* **Visualizer & Stickers:** Real-time `cava` spectrum (`bars`, `capsules`, `wave`), optional detached mini-player Cava pill, and custom pill stickers (`PNG`, `JPG`, `WEBP`, `SVG`, `GIF`).
+* **Crosshair Overlay:** Optional click-through center crosshair with presets, custom geometry/color, global hotkey toggle (`Alt+Shift+Return`), process auto-activation, and auto-hide on right mouse button hold.
+* **PC Usage:** Settings persist in `~/.config/kotsy-wi/config.json` across updates, with instant `EN` / `RU` switching and `~90–130 MB` RAM / `~0.8–1.3%` CPU usage.
 
 ## Quick Run (Prebuilt Releases)
-Qt6, Kirigami, LayerShellQt, and Noto Sans fonts are bundled inside both release packages. Only `cava` is required on the host system (`sudo pacman -S cava`, `sudo dnf install cava`, `sudo zypper install cava`, or `sudo apt install cava`).
+Qt6, Kirigami, LayerShellQt, and Noto Sans / DejaVu Sans fonts are bundled inside both release packages. Only `cava` is required on the host system (`sudo pacman -S cava`, `sudo dnf install cava`, `sudo zypper install cava`, or `sudo apt install cava`).
 
 **AppImage (Recommended):**
 ```bash

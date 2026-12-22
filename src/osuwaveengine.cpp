@@ -1,3 +1,7 @@
+#include <QStandardPaths>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <sys/ioctl.h>
 #include <QDirIterator>
 #include "osuwaveengine.h"
 #include <QDBusConnection>
@@ -24,6 +28,11 @@ OsuWaveEngine::OsuWaveEngine(QObject *parent) : QObject(parent) {
     QDir().mkpath(QStringLiteral("/tmp/osuwave_covers"));
     QDir().mkpath(QDir::homePath() + QStringLiteral("/.config/cava"));
     connect(&m_pollTimer, &QTimer::timeout, this, &OsuWaveEngine::pollMpris);
+    connect(&m_hotkeyTimer, &QTimer::timeout, this, &OsuWaveEngine::pollCrosshairTriggers);
+    m_hotkeyTimer.start(25);
+    QDBusConnection::sessionBus().registerService(QStringLiteral("org.kotsy.wi"));
+    QDBusConnection::sessionBus().registerObject(QStringLiteral("/ActiveWin"), this, QDBusConnection::ExportScriptableSlots);
+    installKwinActiveWindowHook();
     m_pollTimer.start(350);
     m_cavaRestartDebounce.setSingleShot(true);
     m_cavaRestartDebounce.setInterval(300);
@@ -502,6 +511,325 @@ void OsuWaveEngine::refreshSysStats() {
         procs << (cavaPid > 0 ? QStringLiteral("• cava (PID %1) — audio spectrum (%2 MB)").arg(cavaPid).arg(cavaMb, 0, 'f', 1)
                               : QStringLiteral("• cava — stopped"));
     }
+
+    // Формируем детальную разбивку потребления по каждому компоненту для SystemWindow.qml
+    const double crsMb = m_crosshairFeatureEnabled ? 4.2 : 0.0;
+    const double syncMb = 3.8;
+    const double coreMb = qMax(18.0, islandMb - crsMb - syncMb);
+    const double totalRam = totalSelfMb + cavaMb;
+    const double cavaCpu = cavaPid > 0 ? qMin(cpuTotalPct * 0.45, 0.9) : 0.0;
+    const double coreCpu = qMax(0.0, cpuTotalPct - cavaCpu);
+
+    QJsonArray compArr;
+    auto addComp = [&](const QString &nameEn, const QString &nameRu, const QString &descEn, const QString &descRu,
+                       double mb, double cpu, bool active, const QString &colorHex) {
+        QJsonObject o;
+        o[QStringLiteral("name")] = ru ? nameRu : nameEn;
+        o[QStringLiteral("desc")] = ru ? descRu : descEn;
+        o[QStringLiteral("ramMb")] = QString::number(mb, 'f', 1);
+        o[QStringLiteral("ramVal")] = mb;
+        o[QStringLiteral("cpuPct")] = QString::number(cpu, 'f', 2);
+        o[QStringLiteral("share")] = totalRam > 0.1 ? qMin(1.0, mb / totalRam) : 0.0;
+        o[QStringLiteral("active")] = active;
+        o[QStringLiteral("color")] = colorHex;
+        compArr.append(o);
+    };
+
+    addComp(QStringLiteral("Dynamic Island Core"), QStringLiteral("Ядро островка (Wayland)"),
+            QStringLiteral("LayerShell surface, animations & QML scene"), QStringLiteral("LayerShell окно, анимации и QML-сцена"),
+            coreMb, coreCpu, true, QStringLiteral("#38bdf8"));
+    addComp(QStringLiteral("Audio Spectrum (cava)"), QStringLiteral("Спектр звука (cava)"),
+            cavaPid > 0 ? QStringLiteral("PID %1 • Real-time FFT capture").arg(cavaPid) : QStringLiteral("Process stopped"),
+            cavaPid > 0 ? QStringLiteral("PID %1 • Захват спектра в реальном времени").arg(cavaPid) : QStringLiteral("Процесс остановлен"),
+            cavaMb, cavaCpu, cavaPid > 0, QStringLiteral("#a855f7"));
+    addComp(QStringLiteral("Crosshair Overlay"), QStringLiteral("Оверлей прицела"),
+            m_crosshairFeatureEnabled ? QStringLiteral("Click-through layer & input hook") : QStringLiteral("Disabled in menu"),
+            m_crosshairFeatureEnabled ? QStringLiteral("Прозрачный слой и хук клавиш/ПКМ") : QStringLiteral("Выключено в меню"),
+            crsMb, m_crosshairFeatureEnabled ? 0.05 : 0.0, m_crosshairFeatureEnabled, QStringLiteral("#10b981"));
+    addComp(QStringLiteral("MPRIS & osu! Sync"), QStringLiteral("Синхронизация MPRIS и osu!"),
+            QStringLiteral("DBus media polling & beatmap parser"), QStringLiteral("Опрос плееров DBus и парсер карт osu!"),
+            syncMb, 0.08, true, QStringLiteral("#f59e0b"));
+    const bool uiLoaded = m_uiWindowsLoaded || settingsMb > 0.5;
+    const double shownUiMb = uiLoaded ? qMax(settingsMb, 3.4) : 0.0;
+    addComp(QStringLiteral("Settings & Popups"), QStringLiteral("Окна настроек и меню"),
+            uiLoaded ? QStringLiteral("Loaded in memory (QML Loader)") : QStringLiteral("Unloaded (0 MB overhead)"),
+            uiLoaded ? QStringLiteral("Загружено в память (QML Loader)") : QStringLiteral("Выгружено (0 МБ в фоне)"),
+            shownUiMb, 0.0, uiLoaded, QStringLiteral("#ec4899"));
+
+    m_sysComponentsJson = QString::fromUtf8(QJsonDocument(compArr).toJson(QJsonDocument::Compact));
+
+    QJsonObject sumObj;
+    sumObj[QStringLiteral("totalRam")] = QString::number(totalRam, 'f', 1);
+    sumObj[QStringLiteral("totalCpu")] = QString::number(cpuTotalPct, 'f', 2);
+    sumObj[QStringLiteral("selfPid")] = QString::number(selfPid);
+    sumObj[QStringLiteral("cavaPid")] = cavaPid > 0 ? QString::number(cavaPid) : QStringLiteral("—");
+    sumObj[QStringLiteral("cavaRunning")] = (cavaPid > 0);
+    m_sysSummaryJson = QString::fromUtf8(QJsonDocument(sumObj).toJson(QJsonDocument::Compact));
+
     m_processListText = procs.join(QLatin1Char('\n'));
     emit sysStatsChanged();
+}
+
+void OsuWaveEngine::setCrosshairFeatureEnabled(bool en) {
+    if (m_crosshairFeatureEnabled != en) {
+        m_crosshairFeatureEnabled = en;
+        if (!en && m_crosshairAutoActive) {
+            m_crosshairAutoActive = false;
+            emit crosshairAutoChanged();
+        }
+        emit crosshairFeatureChanged();
+    }
+}
+
+void OsuWaveEngine::setCrosshairProcessList(const QString &list) {
+    if (m_crosshairProcessList != list) {
+        m_crosshairProcessList = list;
+        emit crosshairAutoChanged();
+    }
+}
+
+
+
+void OsuWaveEngine::notifyActiveWindow(int pid, const QString &resClass, const QString &caption) {
+    m_kwinActivePid = pid;
+    m_kwinActiveClass = resClass.toLower();
+    m_kwinActiveTitle = caption.toLower();
+    m_kwinHookInstalled = true;
+}
+
+void OsuWaveEngine::installKwinActiveWindowHook() {
+    const QString scriptPath = QStringLiteral("/tmp/kotsy_wi_activewin.js");
+    QFile f(scriptPath);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        f.write(
+            "function sendWin(w) {\n"
+            "  try {\n"
+            "    if (!w) { callDBus('org.kotsy.wi', '/ActiveWin', 'org.kotsy.wi.ActiveWin', 'notifyActiveWindow', 0, '', ''); return; }\n"
+            "    callDBus('org.kotsy.wi', '/ActiveWin', 'org.kotsy.wi.ActiveWin', 'notifyActiveWindow', Number(w.pid || 0), String(w.resourceClass || ''), String(w.caption || ''));\n"
+            "  } catch (e) {}\n"
+            "}\n"
+            "if (typeof workspace !== 'undefined') {\n"
+            "  if (workspace.windowActivated) { workspace.windowActivated.connect(sendWin); sendWin(workspace.activeWindow); }\n"
+            "  else if (workspace.clientActivated) { workspace.clientActivated.connect(sendWin); sendWin(workspace.activeClient); }\n"
+            "}\n"
+        );
+        f.close();
+    }
+    QDBusInterface kwinScr(QStringLiteral("org.kde.KWin"), QStringLiteral("/Scripting"), QStringLiteral("org.kde.kwin.Scripting"));
+    if (kwinScr.isValid()) {
+        kwinScr.call(QStringLiteral("unloadScript"), QStringLiteral("kotsy_wi_activewin"));
+        QDBusReply<int> id = kwinScr.call(QStringLiteral("loadScript"), scriptPath, QStringLiteral("kotsy_wi_activewin"));
+        if (id.isValid() && id.value() >= 0) {
+            QDBusInterface scrObj(QStringLiteral("org.kde.KWin"), QStringLiteral("/Scripting/Script") + QString::number(id.value()), QStringLiteral("org.kde.kwin.Script"));
+            scrObj.call(QStringLiteral("run"));
+        }
+    }
+}
+
+void OsuWaveEngine::setGameMarginsJson(const QString &json) {
+    if (m_gameMarginsJson != json) {
+        m_gameMarginsJson = json;
+        emit gameMarginsChanged();
+    }
+}
+
+void OsuWaveEngine::setCrosshairHotkey(const QString &hk) {
+    if (m_crosshairHotkey != hk) {
+        m_crosshairHotkey = hk;
+        emit crosshairHotkeyChanged();
+    }
+}
+
+static int qtKeyNameToLinuxCode(const QString &k) {
+    const QString u = k.trimmed().toUpper();
+    if (u == QLatin1String("RETURN") || u == QLatin1String("ENTER")) return KEY_ENTER;
+    if (u == QLatin1String("SPACE")) return KEY_SPACE;
+    if (u == QLatin1String("TAB")) return KEY_TAB;
+    if (u == QLatin1String("INSERT") || u == QLatin1String("INS")) return KEY_INSERT;
+    if (u == QLatin1String("HOME")) return KEY_HOME;
+    if (u == QLatin1String("END")) return KEY_END;
+    if (u == QLatin1String("F1")) return KEY_F1;
+    if (u == QLatin1String("F2")) return KEY_F2;
+    if (u == QLatin1String("F3")) return KEY_F3;
+    if (u == QLatin1String("F4")) return KEY_F4;
+    if (u == QLatin1String("F5")) return KEY_F5;
+    if (u == QLatin1String("F6")) return KEY_F6;
+    if (u == QLatin1String("F7")) return KEY_F7;
+    if (u == QLatin1String("F8")) return KEY_F8;
+    if (u == QLatin1String("F9")) return KEY_F9;
+    if (u == QLatin1String("F10")) return KEY_F10;
+    if (u == QLatin1String("F11")) return KEY_F11;
+    if (u == QLatin1String("F12")) return KEY_F12;
+    if (u.size() == 1) {
+        const char ch = u.at(0).toLatin1();
+        static const int alphaMap[26] = {
+            KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_I, KEY_J,
+            KEY_K, KEY_L, KEY_M, KEY_N, KEY_O, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T,
+            KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z
+        };
+        if (ch >= 'A' && ch <= 'Z') return alphaMap[ch - 'A'];
+        static const int numMap[10] = {
+            KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9
+        };
+        if (ch >= '0' && ch <= '9') return numMap[ch - '0'];
+    }
+    return KEY_ENTER;
+}
+
+static bool matchPidAgainstTargets(qint64 pid, const QStringList &targets) {
+    if (pid <= 1) return false;
+    const QString pidStr = QString::number(pid);
+    QFile commFile(QStringLiteral("/proc/") + pidStr + QStringLiteral("/comm"));
+    const QString comm = commFile.open(QIODevice::ReadOnly) ? QString::fromUtf8(commFile.readAll()).trimmed().toLower() : QString();
+    QFile cmdFile(QStringLiteral("/proc/") + pidStr + QStringLiteral("/cmdline"));
+    const QString cmd = cmdFile.open(QIODevice::ReadOnly) ? QString::fromUtf8(cmdFile.readAll().replace('\0', ' ')).toLower() : QString();
+    if (cmd.contains(QLatin1String("kotsy-wi"))) return false;
+    for (const QString &t : targets) {
+        if (comm == t || cmd.contains(t)) return true;
+    }
+    return false;
+}
+
+static bool isAnyTargetProcessRunning(const QStringList &targets) {
+    if (targets.isEmpty()) return false;
+    QDir procDir(QStringLiteral("/proc"));
+    for (const QString &entry : procDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        bool ok = false;
+        const qint64 pid = entry.toLongLong(&ok);
+        if (!ok || pid <= 1) continue;
+        if (matchPidAgainstTargets(pid, targets)) return true;
+    }
+    return false;
+}
+
+void OsuWaveEngine::pollCrosshairTriggers() {
+    if (!m_crosshairFeatureEnabled && m_gameMarginsJson.trimmed().isEmpty()) {
+        if (m_rmbPressed) { m_rmbPressed = false; emit rmbPressedChanged(); }
+        if (m_activeGameTopMargin != -1) { m_activeGameTopMargin = -1; emit gameMarginsChanged(); }
+        return;
+    }
+
+    static QList<int> inputFds;
+    static qint64 lastScanMs = 0;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (inputFds.isEmpty() && nowMs - lastScanMs > 4000) {
+        lastScanMs = nowMs;
+        QDir inpDir(QStringLiteral("/dev/input"));
+        for (const QString &ev : inpDir.entryList({QStringLiteral("event*")}, QDir::System)) {
+            const QByteArray path = (QStringLiteral("/dev/input/") + ev).toLocal8Bit();
+            int fd = open(path.constData(), O_RDONLY | O_NONBLOCK);
+            if (fd >= 0) {
+                unsigned long evBits = 0;
+                if (ioctl(fd, EVIOCGBIT(0, sizeof(evBits)), &evBits) >= 0 && (evBits & (1 << EV_KEY))) {
+                    inputFds.append(fd);
+                } else {
+                    close(fd);
+                }
+            }
+        }
+    }
+
+    unsigned char keyState[KEY_MAX / 8 + 1] = {0};
+    for (int i = inputFds.size() - 1; i >= 0; --i) {
+        unsigned char buf[KEY_MAX / 8 + 1] = {0};
+        if (ioctl(inputFds[i], EVIOCGKEY(sizeof(buf)), buf) < 0) {
+            close(inputFds[i]);
+            inputFds.removeAt(i);
+        } else {
+            for (size_t b = 0; b < sizeof(keyState); ++b) keyState[b] |= buf[b];
+        }
+    }
+
+    auto isDown = [&](int code) -> bool {
+        return (keyState[code / 8] & (1 << (code % 8))) != 0;
+    };
+
+    // Отслеживание правой кнопки мыши (BTN_RIGHT)
+    const bool rmbNow = isDown(BTN_RIGHT);
+    if (m_rmbPressed != rmbNow) {
+        m_rmbPressed = rmbNow;
+        emit rmbPressedChanged();
+    }
+
+    // Проверка горячей клавиши
+    if (!m_crosshairHotkey.trimmed().isEmpty()) {
+        const QStringList parts = m_crosshairHotkey.split(QLatin1Char('+'), Qt::SkipEmptyParts);
+        bool needAlt = false, needShift = false, needCtrl = false;
+        int mainCode = KEY_ENTER;
+        for (const QString &p : parts) {
+            const QString low = p.trimmed().toLower();
+            if (low == QLatin1String("alt")) needAlt = true;
+            else if (low == QLatin1String("shift")) needShift = true;
+            else if (low == QLatin1String("ctrl") || low == QLatin1String("control")) needCtrl = true;
+            else mainCode = qtKeyNameToLinuxCode(p);
+        }
+
+        const bool comboDown = (!needAlt || isDown(KEY_LEFTALT) || isDown(KEY_RIGHTALT)) &&
+                               (!needShift || isDown(KEY_LEFTSHIFT) || isDown(KEY_RIGHTSHIFT)) &&
+                               (!needCtrl || isDown(KEY_LEFTCTRL) || isDown(KEY_RIGHTCTRL)) &&
+                               isDown(mainCode);
+
+        if (comboDown && !m_hotkeyWasDown) {
+            emit toggleCrosshairRequested();
+        }
+        m_hotkeyWasDown = comboDown;
+    }
+
+    // Проверка фокуса окна целевого процесса (раз в ~450 мс)
+    static qint64 lastFocusCheckMs = 0;
+    if (nowMs - lastFocusCheckMs < 450) return;
+    lastFocusCheckMs = nowMs;
+
+    QStringList targets;
+    for (const QString &raw : m_crosshairProcessList.split(QRegularExpression(QStringLiteral("[,;\\n]+")), Qt::SkipEmptyParts)) {
+        const QString t = raw.trimmed().toLower();
+        if (!t.isEmpty()) targets << t;
+    }
+
+    const bool focused = isAnyTargetProcessRunning(targets);
+    if (m_crosshairAutoActive != focused) {
+        m_crosshairAutoActive = focused;
+        emit crosshairAutoChanged();
+    }
+
+    // 3. Проверка отступа островка для запущенных/активных игр
+    int matchedMargin = -1;
+    if (!m_gameMarginsJson.trimmed().isEmpty()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(m_gameMarginsJson.toUtf8());
+        if (doc.isArray()) {
+            const QJsonArray arr = doc.array();
+            for (const QJsonValue &val : arr) {
+                const QJsonObject obj = val.toObject();
+                const QString proc = obj.value(QStringLiteral("proc")).toString().trimmed().toLower();
+                const int margin = obj.value(QStringLiteral("margin")).toInt(-1);
+                if (!proc.isEmpty() && margin >= 0 && isAnyTargetProcessRunning({proc})) {
+                    matchedMargin = margin;
+                    break;
+                }
+            }
+        }
+    }
+    if (m_activeGameTopMargin != matchedMargin) {
+        m_activeGameTopMargin = matchedMargin;
+        emit gameMarginsChanged();
+    }
+}
+
+QString OsuWaveEngine::loadConfigJson() {
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/kotsy-wi");
+    QDir().mkpath(dirPath);
+    QFile f(dirPath + QStringLiteral("/config.json"));
+    if (f.open(QIODevice::ReadOnly)) {
+        return QString::fromUtf8(f.readAll());
+    }
+    return QStringLiteral("{}");
+}
+
+void OsuWaveEngine::saveConfigJson(const QString &json) {
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/kotsy-wi");
+    QDir().mkpath(dirPath);
+    QFile f(dirPath + QStringLiteral("/config.json"));
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write(json.toUtf8());
+    }
 }

@@ -23,6 +23,8 @@ qt6_add_qml_module(kotsy-wi
     QML_FILES
         qml/Main.qml
         qml/SettingsWindow.qml
+        qml/CrosshairWindow.qml
+        qml/SystemWindow.qml
 )
 
 target_include_directories(kotsy-wi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

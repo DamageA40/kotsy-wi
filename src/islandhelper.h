@@ -27,6 +27,7 @@ public:
             lsw->setMargins(QMargins(leftM, topMargin, rightM, 0));
             lsw->setExclusiveZone(-1);
             lsw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+            win->requestUpdate();
         }
     }
 
@@ -50,4 +51,44 @@ public:
             lsw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
         }
     }
+
+    Q_INVOKABLE void applyCrosshairWindow(QQuickWindow *win) {
+        if (!win) return;
+        win->setFlag(Qt::FramelessWindowHint, true);
+        win->setFlag(Qt::WindowTransparentForInput, true);
+        win->setFlag(Qt::WindowDoesNotAcceptFocus, true);
+        win->setColor(Qt::transparent);
+        win->setMask(QRegion(0, 0, 1, 1));
+        win->create();
+        if (auto *lsw = LayerShellQt::Window::get(win)) {
+            lsw->setLayer(LayerShellQt::Window::LayerOverlay);
+            lsw->setAnchors({});
+            lsw->setExclusiveZone(-1);
+            lsw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+            win->requestUpdate();
+            lsw->setScope(QStringLiteral("kotsy-wi-crosshair"));
+        }
+    }
+
+    Q_INVOKABLE void applyCustomPosWindow(QQuickWindow *win, bool overFullscreen, int leftMargin, int topMargin, bool fullScreenGrid) {
+        if (!win) return;
+        win->create();
+        if (auto *lsw = LayerShellQt::Window::get(win)) {
+            lsw->setLayer(overFullscreen ? LayerShellQt::Window::LayerOverlay : LayerShellQt::Window::LayerTop);
+            if (fullScreenGrid) {
+                LayerShellQt::Window::Anchors a = LayerShellQt::Window::AnchorTop;
+                a |= LayerShellQt::Window::AnchorBottom; a |= LayerShellQt::Window::AnchorLeft; a |= LayerShellQt::Window::AnchorRight;
+                lsw->setAnchors(a);
+                lsw->setMargins(QMargins(0, 0, 0, 0));
+            } else {
+                LayerShellQt::Window::Anchors a = LayerShellQt::Window::AnchorTop;
+                a |= LayerShellQt::Window::AnchorLeft;
+                lsw->setAnchors(a);
+                lsw->setMargins(QMargins(qMax(0, leftMargin), qMax(0, topMargin), 0, 0));
+            }
+            lsw->setExclusiveZone(-1);
+            lsw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+        }
+    }
+
 };

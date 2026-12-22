@@ -11,9 +11,26 @@ Window {
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
 
-    Settings {
+    QtObject {
         id: cfg
+
         property string lang: "en"
+        property bool crosshairHideOnRmb: false
+        property bool crosshairSupport: false
+        property bool crosshairEnabled: false
+        property bool crosshairAutoByProc: true
+        property string crosshairProcs: ""
+        property string gameMarginsJson: "[]"
+        property string crosshairHotkey: "Alt+Shift+Return"
+        property string crosshairColor: "#00ff66"
+        property real crosshairAlpha: 0.95
+        property int crosshairLength: 8
+        property int crosshairThickness: 2
+        property int crosshairGap: 3
+        property int crosshairDotSize: 0
+        property int crosshairOutline: 1
+        property bool crosshairTStyle: false
+
         property bool overFullscreen: true
         property int alignMode: 1
         property int topMargin: 8
@@ -57,7 +74,46 @@ Window {
         property bool detectOsuClient: true
         property bool showOsuMapSync: true
         property bool autoPauseOnOsu: false
+
+        property bool cavaIslandEnabled: false
+        property string cavaIslandPos: "bottom"
+        property int cavaIslandGap: 6
+        property int cavaIslandHeight: 22
+
+        property bool manualDragEnabled: false
+        property bool manualDragEditing: false
+        property int manualDragX: -1
+        property int manualDragY: -1
+
+        property bool _loaded: false
+        function loadFromDisk() {
+            try {
+                var raw = OsuWaveEngine.loadConfigJson()
+                var data = JSON.parse(raw)
+                for (var k in data) {
+                    if (cfg.hasOwnProperty(k) && typeof cfg[k] !== "function" && k !== "_loaded" && k !== "manualDragEditing") {
+                        cfg[k] = data[k]
+                    }
+                }
+            } catch (e) {}
+            _loaded = true
+            if (manualDragEnabled && manualDragX < 0) manualDragEditing = true
+        }
+        function saveToDisk() {
+            if (!_loaded) return
+            var out = {}
+            for (var k in cfg) {
+                if (k.indexOf("_") === 0 || k === "objectName" || k === "manualDragEditing") continue
+                var v = cfg[k]
+                if (typeof v === "boolean" || typeof v === "number" || typeof v === "string") {
+                    out[k] = v
+                }
+            }
+            OsuWaveEngine.saveConfigJson(JSON.stringify(out, null, 2))
+        }
+
     }
+    Timer { id: saveDebounce; interval: 250; onTriggered: cfg.saveToDisk() }
 
     readonly property bool isRu: cfg.lang === "ru"
     function tr(en, ru) { return isRu ? ru : en }
@@ -78,19 +134,57 @@ Window {
     property real progress: curLenSec > 0 ? Math.min(1.0, Math.max(0.0, curPosSec / curLenSec)) : 0.0
     Behavior on progress { NumberAnimation { duration: 460; easing.type: Easing.Linear } }
 
-    readonly property int targetW: expanded ? cfg.fullWidth : cfg.miniWidth
+        readonly property int baseWindowW: Math.max(cfg.fullWidth, cfg.miniWidth) + (cfg.cavaIslandEnabled && (cfg.cavaIslandPos === "left" || cfg.cavaIslandPos === "right") ? (cfg.miniWidth + cfg.cavaIslandGap + 24) : 24)
+    readonly property int dragExpandDir: (cfg.manualDragX < Screen.width * 0.33) ? 0 : ((cfg.manualDragX + cfg.miniWidth > Screen.width * 0.67) ? 2 : 1)
+    readonly property int customWinLeft: {
+        var miniW = cfg.miniWidth + (cfg.miniStickerUrl !== "" && cfg.miniStickerPos !== "top" ? cfg.miniStickerSize + 6 : 0)
+        var targetLeft = cfg.manualDragX - 4
+        if (dragExpandDir === 2) targetLeft = (cfg.manualDragX + miniW) - baseWindowW + 8
+        else if (dragExpandDir === 1) targetLeft = (cfg.manualDragX + Math.round(miniW / 2)) - Math.round(baseWindowW / 2)
+        return Math.max(0, Math.min(Screen.width - root.baseWindowW, Math.round(targetLeft)))
+    }
+    readonly property int targetW: expanded ? cfg.fullWidth : (cfg.miniWidth + (cfg.miniStickerUrl !== "" && cfg.miniStickerPos !== "top" ? cfg.miniStickerSize + 6 : 0))
     readonly property int targetH: expanded ? ((isOsuActive && !useOsuMap && !hasActiveMedia) ? 118 : cfg.fullHeight) : cfg.miniHeight
-    width: Math.max(cfg.fullWidth, cfg.miniWidth) + 24
-    height: Math.max(cfg.fullHeight, cfg.miniHeight) + 255
+    width: (cfg.manualDragEnabled && cfg.manualDragEditing) ? Screen.width : (Math.max(cfg.fullWidth, cfg.miniWidth) + (cfg.cavaIslandEnabled && (cfg.cavaIslandPos === "left" || cfg.cavaIslandPos === "right") ? (cfg.miniWidth + cfg.cavaIslandGap + 24) : 24))
+    height: (cfg.manualDragEnabled && cfg.manualDragEditing) ? Screen.height : (Math.max(cfg.fullHeight, cfg.miniHeight) + Math.round(root.gameShiftY) + (cfg.crosshairSupport ? 375 : 335))
 
-    function syncLayerShell() { IslandHelper.applyIslandWindow(root, cfg.overFullscreen, cfg.alignMode, cfg.topMargin + cfg.panelOffset); updateMask() }
+    readonly property real targetGameShiftY: (!cfg.manualDragEnabled && OsuWaveEngine.activeGameTopMargin >= 0) ? Math.max(0, OsuWaveEngine.activeGameTopMargin - (cfg.topMargin + cfg.panelOffset)) : 0
+    property real gameShiftY: targetGameShiftY
+    Behavior on gameShiftY { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+    onGameShiftYChanged: updateMask()
+
+    function syncLayerShell() {
+        if (cfg.manualDragEnabled) {
+            if (cfg.manualDragEditing) {
+                IslandHelper.applyCustomPosWindow(root, cfg.overFullscreen, 0, 0, true)
+                if (cfg.manualDragX < 0) cfg.manualDragX = Math.max(20, Math.round((Screen.width - root.targetW) / 2))
+                if (cfg.manualDragY < 0) cfg.manualDragY = Math.max(10, cfg.topMargin + cfg.panelOffset)
+            } else {
+                IslandHelper.applyCustomPosWindow(root, cfg.overFullscreen, root.customWinLeft, Math.max(0, cfg.manualDragY - 4), false)
+            }
+        } else {
+            IslandHelper.applyIslandWindow(root, cfg.overFullscreen, cfg.alignMode, cfg.topMargin + cfg.panelOffset)
+        }
+        updateMask()
+    }
     function updateMask() {
+        var minX = Math.round(islandBox.x)
+        var minY = Math.round(islandBox.y)
+        var maxX = Math.round(islandBox.x + islandBox.width)
+        var maxY = Math.round(islandBox.y + islandBox.height)
+        if (cfg.manualDragEnabled && cfg.manualDragEditing) {
+            minX = Math.max(0, minX - 48)
+            minY = Math.max(0, minY - 48)
+            maxX = Math.min(root.width, maxX + 48)
+            maxY = Math.min(root.height, maxY + 48)
+        } else if (cavaDetachedPill.visible && cavaDetachedPill.opacity > 0.05) {
+            minX = Math.min(minX, Math.round(cavaDetachedPill.x))
+            minY = Math.min(minY, Math.round(cavaDetachedPill.y))
+            maxX = Math.max(maxX, Math.round(cavaDetachedPill.x + cavaDetachedPill.width))
+            maxY = Math.max(maxY, Math.round(cavaDetachedPill.y + cavaDetachedPill.height))
+        }
         IslandHelper.setInputMask(
-            root,
-            Math.round(islandBox.x),
-            Math.round(islandBox.y),
-            Math.round(islandBox.width),
-            Math.round(islandBox.height),
+            root, minX, minY, Math.max(1, maxX - minX), Math.max(1, maxY - minY),
             ctxPopup.visible,
             Math.round(islandBox.x + ctxPopup.x),
             Math.round(islandBox.y + ctxPopup.y),
@@ -116,28 +210,34 @@ Window {
         }
     }
 
-    Component.onCompleted: { OsuWaveEngine.lang = cfg.lang; syncLayerShell(); syncEngine() }
+    Component.onCompleted: { cfg.loadFromDisk(); OsuWaveEngine.lang = cfg.lang; OsuWaveEngine.crosshairFeatureEnabled = cfg.crosshairSupport; OsuWaveEngine.crosshairProcessList = cfg.crosshairProcs; OsuWaveEngine.crosshairHotkey = cfg.crosshairHotkey
+            OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson; syncLayerShell(); syncEngine() }
     onVisibleChanged: if (visible) syncLayerShell()
     onWidthChanged: syncLayerShell()
     onHeightChanged: syncLayerShell()
 
     Connections {
         target: cfg
-        function onLangChanged() { OsuWaveEngine.lang = cfg.lang }
-        function onOverFullscreenChanged() { floatTransitionAnim.restart() }
-        function onAlignModeChanged() { floatTransitionAnim.restart() }
-        function onTopMarginChanged() { root.syncLayerShell() }
-        function onPanelOffsetChanged() { root.syncLayerShell() }
-        function onCavaEnabledChanged() { root.syncEngine() }
-        function onMiniCavaEnabledChanged() { root.syncEngine() }
-        function onCavaBarsChanged() { root.syncEngine() }
-        function onCavaFpsChanged() { root.syncEngine() }
-        function onCavaSensitivityChanged() { root.syncEngine() }
-        function onCavaMonstercatChanged() { root.syncEngine() }
-        function onCavaNoiseReductionChanged() { root.syncEngine() }
-        function onDetectOsuClientChanged() { root.syncEngine() }
-        function onShowOsuMapSyncChanged() { root.syncEngine() }
-        function onAutoPauseOnOsuChanged() { root.syncEngine() }
+        function onLangChanged() { OsuWaveEngine.lang = cfg.lang ; saveDebounce.restart() }
+        function onCrosshairSupportChanged() { OsuWaveEngine.crosshairFeatureEnabled = cfg.crosshairSupport ; saveDebounce.restart() }
+        function onCrosshairProcsChanged() { OsuWaveEngine.crosshairProcessList = cfg.crosshairProcs ; saveDebounce.restart() }
+        function onCrosshairHotkeyChanged() { OsuWaveEngine.crosshairHotkey = cfg.crosshairHotkey
+            OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson }
+        function onGameMarginsJsonChanged() { OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson ; saveDebounce.restart() }
+        function onOverFullscreenChanged() { floatTransitionAnim.restart() ; saveDebounce.restart() }
+        function onAlignModeChanged() { floatTransitionAnim.restart() ; saveDebounce.restart() }
+        function onTopMarginChanged() { root.syncLayerShell() ; saveDebounce.restart() }
+        function onPanelOffsetChanged() { root.syncLayerShell() ; saveDebounce.restart() }
+        function onCavaEnabledChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onMiniCavaEnabledChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onCavaBarsChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onCavaFpsChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onCavaSensitivityChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onCavaMonstercatChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onCavaNoiseReductionChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onDetectOsuClientChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onShowOsuMapSyncChanged() { root.syncEngine() ; saveDebounce.restart() }
+        function onAutoPauseOnOsuChanged() { root.syncEngine() ; saveDebounce.restart() }
     }
 
     function formatTime(sec) { var s = Math.max(0, Math.floor(sec)); return Math.floor(s / 60) + ":" + ((s % 60) < 10 ? "0" + (s % 60) : (s % 60)) }
@@ -156,6 +256,30 @@ Window {
         }
     }
 
+
+
+    Binding { target: OsuWaveEngine; property: "uiWindowsLoaded"; value: settingsLoader.active || crosshairLoader.active || systemLoader.active }
+
+    Loader {
+        id: systemLoader
+        active: false
+        source: "SystemWindow.qml"
+        onLoaded: {
+            item.settingsObj = cfg
+            item.openSystemWindow()
+        }
+    }
+
+    Loader {
+        id: crosshairLoader
+        active: false
+        source: "CrosshairWindow.qml"
+        onLoaded: {
+            item.settingsObj = cfg
+            item.openCrosshairSettings()
+        }
+    }
+
     Loader {
         id: settingsLoader
         active: false
@@ -163,10 +287,99 @@ Window {
         onLoaded: { item.settingsObj = cfg; item.openSettings(root.targetSettingsTab) }
     }
 
+
+    Item {
+        id: dragGridOverlay
+        anchors.fill: parent
+        visible: cfg.manualDragEnabled && cfg.manualDragEditing
+        property bool nearIsland: dragHoverArea.containsMouse || islandDragArea.drag.active
+        opacity: nearIsland ? 1.0 : 0.18
+        Behavior on opacity { NumberAnimation { duration: 220 } }
+
+        Canvas {
+            anchors.fill: parent
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.strokeStyle = "rgba(56, 189, 248, 0.22)"
+                ctx.lineWidth = 1
+                for (var x = 0; x < width; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke() }
+                for (var y = 0; y < height; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke() }
+                ctx.strokeStyle = "rgba(56, 189, 248, 0.55)"
+                ctx.beginPath(); ctx.moveTo(width / 2, 0); ctx.lineTo(width / 2, height); ctx.stroke()
+                ctx.beginPath(); ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2); ctx.stroke()
+            }
+        }
+
+        Rectangle {
+            anchors.top: parent.top; anchors.topMargin: 16; anchors.horizontalCenter: parent.horizontalCenter
+            height: 30; radius: 15; width: hintTxt.implicitWidth + 24
+            color: "#141824"; border.color: cfg.accentColor; border.width: 1
+            Text {
+                id: hintTxt; anchors.centerIn: parent; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold
+                text: root.tr("Drag island to position, then expand it and click Apply", "Перетащите остров, затем разверните его и нажмите «Применить»")
+            }
+        }
+    }
+
+    Rectangle {
+        id: cavaDetachedPill
+        readonly property int pillW: Math.max(80, cfg.miniWidth - 40)
+        readonly property int pillH: Math.max(14, cfg.cavaIslandHeight)
+        visible: cfg.cavaIslandEnabled && cfg.miniCavaEnabled
+        opacity: root.expanded ? 0.0 : 1.0
+        scale: root.expanded ? 0.72 : 1.0
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+
+        width: pillW; height: pillH; radius: pillH / 2
+        color: "#0b0e14"
+        border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+
+        x: root.expanded ? (islandBox.x + (islandBox.width - width) / 2)
+           : (cfg.cavaIslandPos === "left" ? (islandBox.x - width - cfg.cavaIslandGap)
+              : (cfg.cavaIslandPos === "right" ? (islandBox.x + islandBox.width + cfg.cavaIslandGap)
+                 : (islandBox.x + (islandBox.width - width) / 2)))
+
+        y: root.expanded ? (islandBox.y + (islandBox.height - height) / 2)
+           : (cfg.cavaIslandPos === "bottom" ? (islandBox.y + islandBox.height + cfg.cavaIslandGap)
+              : (islandBox.y + (islandBox.height - height) / 2))
+
+        Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        onXChanged: root.updateMask()
+        onYChanged: root.updateMask()
+
+        Row {
+            anchors.centerIn: parent; spacing: 2
+            Repeater {
+                model: OsuWaveEngine.spectrum
+                Rectangle {
+                    width: Math.max(2, Math.floor((cavaDetachedPill.width - 20) / Math.max(1, OsuWaveEngine.spectrum.length)) - 1)
+                    height: Math.max(3, Math.round(modelData * (cavaDetachedPill.height - 6)))
+                    radius: width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: cfg.accentColor
+                }
+            }
+        }
+    }
+
     Item {
         id: islandBox
-        y: (cfg.miniStickerUrl !== "" && cfg.miniStickerPos === "top" && !root.expanded ? 10 : 4) + root.layerShiftY
-        x: cfg.alignMode === 0 ? 4 : (cfg.alignMode === 2 ? Math.round(parent.width - width - 4) : Math.round((parent.width - width) / 2))
+        y: cfg.manualDragEnabled ? (cfg.manualDragEditing ? cfg.manualDragY : 4) : (4 + root.layerShiftY + root.gameShiftY)
+        x: {
+            if (!cfg.manualDragEnabled) {
+                return cfg.alignMode === 0 ? 4 : (cfg.alignMode === 2 ? Math.round(parent.width - width - 4) : Math.round((parent.width - width) / 2))
+            }
+            if (cfg.manualDragEditing) return cfg.manualDragX
+            var miniW = cfg.miniWidth + (cfg.miniStickerUrl !== "" && cfg.miniStickerPos !== "top" ? cfg.miniStickerSize + 6 : 0)
+            var relMiniX = cfg.manualDragX - root.customWinLeft
+            var rawX = relMiniX
+            if (root.dragExpandDir === 2) rawX = (relMiniX + miniW) - width
+            else if (root.dragExpandDir === 1) rawX = (relMiniX + Math.round(miniW / 2)) - Math.round(width / 2)
+            return Math.max(4, Math.min(parent.width - width - 4, Math.round(rawX)))
+        }
         width: root.targetW; height: root.targetH; scale: root.layerScale; transformOrigin: Item.Top
         onXChanged: root.updateMask()
         onYChanged: root.updateMask()
@@ -174,6 +387,67 @@ Window {
         onHeightChanged: root.updateMask()
         Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+
+        MouseArea {
+            id: dragHoverArea
+            anchors.fill: parent; anchors.margins: -45
+            visible: cfg.manualDragEnabled && cfg.manualDragEditing
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+        }
+
+        MouseArea {
+            id: islandDragArea
+            anchors.fill: parent
+            z: 40
+            visible: cfg.manualDragEnabled && cfg.manualDragEditing
+            hoverEnabled: true
+            cursorShape: Qt.SizeAllCursor
+            property point pressPos: Qt.point(0, 0)
+            property bool moved: false
+            onPressed: (m) => { pressPos = Qt.point(m.x, m.y); moved = false }
+            onPositionChanged: (m) => {
+                if (!pressed) return
+                var dx = m.x - pressPos.x
+                var dy = m.y - pressPos.y
+                if (!moved && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) moved = true
+                if (!moved) return
+                var nx = Math.round(islandBox.x + dx)
+                var ny = Math.round(islandBox.y + dy)
+                var centerX = Math.round((root.width - islandBox.width) / 2)
+                if (Math.abs(nx - centerX) <= 8) nx = centerX
+                cfg.manualDragX = Math.max(0, Math.min(root.width - islandBox.width, nx))
+                cfg.manualDragY = Math.max(0, Math.min(root.height - islandBox.height, ny))
+                root.updateMask()
+            }
+            onReleased: {
+                if (!moved) root.expanded = !root.expanded
+                root.updateMask()
+            }
+        }
+
+        Rectangle {
+            visible: cfg.manualDragEnabled && cfg.manualDragEditing && root.expanded
+            z: 60
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 8; anchors.horizontalCenter: parent.horizontalCenter
+            height: 28; radius: 14; width: applyDragTxt.implicitWidth + 28
+            color: applyDragMa.containsMouse ? Qt.lighter(cfg.accentColor, 1.12) : cfg.accentColor
+            border.color: "#ffffff"; border.width: 1
+            Text {
+                id: applyDragTxt; anchors.centerIn: parent
+                text: root.tr("Apply position", "Применить")
+                color: "#ffffff"; font.pixelSize: 11; font.weight: Font.Bold
+            }
+            MouseArea {
+                id: applyDragMa; anchors.fill: parent; hoverEnabled: true
+                onClicked: {
+                    cfg.manualDragEditing = false
+                    root.expanded = false
+                    cfg.saveToDisk()
+                }
+            }
+        }
+
 
         Kirigami.ShadowedRectangle {
             id: cardBg; anchors.fill: parent
@@ -251,9 +525,9 @@ Window {
                 anchors.leftMargin: sidePad; anchors.rightMargin: sidePad
                 anchors.top: (!root.expanded && cfg.miniCavaPos === "top") ? parent.top : undefined
                 anchors.bottom: (root.expanded || cfg.miniCavaPos === "bottom") ? parent.bottom : undefined
-                anchors.bottomMargin: root.expanded ? (root.useOsuMap ? 45 : (root.hasActiveMedia ? 53 : 42)) : 3
+                anchors.bottomMargin: root.expanded ? (root.useOsuMap ? 45 : (root.hasActiveMedia ? 53 : 10)) : 3
                 anchors.topMargin: (!root.expanded && cfg.miniCavaPos === "top") ? 3 : 0
-                height: root.expanded ? (parent.height - ((root.hasActiveMedia || root.useOsuMap) ? 64 : 68)) : (parent.height * 0.72)
+                height: root.expanded ? (parent.height - ((root.hasActiveMedia || root.useOsuMap) ? 64 : 48)) : (parent.height * 0.72)
                 visible: root.expanded ? cfg.cavaEnabled : cfg.miniCavaEnabled
                 opacity: cfg.cavaOpacity / 100.0
 
@@ -437,7 +711,7 @@ Window {
             }
 
             Item {
-                visible: !root.expanded && cfg.miniStickerUrl !== "" && cfg.miniStickerPos === "top"
+                visible: !root.expanded && cfg.miniStickerUrl !== "" && false
                 opacity: root.expanded ? 0.0 : 1.0
                 Behavior on opacity { NumberAnimation { duration: 150 } }
                 width: cfg.miniStickerSize + 4
@@ -592,6 +866,62 @@ Window {
 
                 Rectangle {
                     Layout.fillWidth: true; height: 32; radius: 9
+                    color: mCrsSup.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                        Text { Layout.fillWidth: true; text: root.tr("Crosshair support", "Поддержка прицела"); color: "#e2e8f0"; font.pixelSize: 12 }
+                        Rectangle {
+                            width: 32; height: 18; radius: 9
+                            color: cfg.crosshairSupport ? cfg.accentColor : "#23293a"
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Rectangle {
+                                width: 14; height: 14; radius: 7; y: 2 + root.gameShiftY
+                                x: cfg.crosshairSupport ? 16 : 2
+                                color: "#ffffff"
+                                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: mCrsSup; anchors.fill: parent; hoverEnabled: true
+                        onClicked: cfg.crosshairSupport = !cfg.crosshairSupport
+                    }
+                }
+
+                Rectangle {
+                    visible: cfg.crosshairSupport
+                    Layout.fillWidth: true; height: 32; radius: 9
+                    color: mCrsCfg.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                        Text { Layout.fillWidth: true; text: root.tr("Configure crosshair...", "Настроить прицел..."); color: "#e2e8f0"; font.pixelSize: 12 }
+                        Text { text: (cfg.crosshairEnabled || (cfg.crosshairAutoByProc && OsuWaveEngine.crosshairAutoActive)) ? root.tr("On", "Вкл") : ""; color: cfg.crosshairColor; font.pixelSize: 10; font.weight: Font.Bold }
+                    }
+                    MouseArea {
+                        id: mCrsCfg; anchors.fill: parent; hoverEnabled: true
+                        onClicked: { ctxPopup.close(); if (!crosshairLoader.active) crosshairLoader.active = true; else if (crosshairLoader.item) crosshairLoader.item.openCrosshairSettings() }
+                    }
+                }
+
+                Rectangle {
+                    visible: cfg.manualDragEnabled && !cfg.manualDragEditing
+                    Layout.fillWidth: true; height: 32; radius: 9
+                    color: mRep.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                        Text { Layout.fillWidth: true; text: root.tr("Reposition island", "Передвинуть островок"); color: "#e2e8f0"; font.pixelSize: 12 }
+                    }
+                    MouseArea {
+                        id: mRep; anchors.fill: parent; hoverEnabled: true
+                        onClicked: {
+                            ctxPopup.close()
+                            root.expanded = false
+                            cfg.manualDragEditing = true
+                        }
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true; height: 32; radius: 9
                     color: mOvr.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
@@ -633,6 +963,26 @@ Window {
                     MouseArea { id: mLng; anchors.fill: parent; hoverEnabled: true; onClicked: cfg.lang = (root.isRu ? "en" : "ru") }
                 }
 
+                Rectangle {
+                    Layout.fillWidth: true; height: 32; radius: 9
+                    color: mSys.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                        Text { Layout.fillWidth: true; text: root.tr("System & resources...", "Система и ресурсы..."); color: "#e2e8f0"; font.pixelSize: 12 }
+                        Text { text: (OsuWaveEngine.sysSummaryJson ? (JSON.parse(OsuWaveEngine.sysSummaryJson).totalRam || "") + " MB" : ""); color: "#8892a6"; font.pixelSize: 10 }
+                    }
+                    MouseArea {
+                        id: mSys; anchors.fill: parent; hoverEnabled: true
+                        onClicked: {
+                            ctxPopup.close()
+                            if (!systemLoader.active) systemLoader.active = true
+                            else if (systemLoader.item) systemLoader.item.openSystemWindow()
+                        }
+                    }
+                }
+
+
+
                 Rectangle { Layout.fillWidth: true; height: 1; color: Qt.rgba(1, 1, 1, 0.10); Layout.leftMargin: 8; Layout.rightMargin: 8 }
 
                 Rectangle {
@@ -643,4 +993,109 @@ Window {
                 }
             }
         }
+    
+
+    Connections {
+        target: cfg
+        function onCrosshairSupportChanged() { OsuWaveEngine.crosshairFeatureEnabled = cfg.crosshairSupport ; saveDebounce.restart() }
+        function onCrosshairProcsChanged() { OsuWaveEngine.crosshairProcessList = cfg.crosshairProcs ; saveDebounce.restart() }
+        function onCrosshairHotkeyChanged() { OsuWaveEngine.crosshairHotkey = cfg.crosshairHotkey
+            OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson }
+        function onGameMarginsJsonChanged() { OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson ; saveDebounce.restart() }
     }
+    Timer {
+        interval: 200; running: true; repeat: false
+        onTriggered: {
+            OsuWaveEngine.crosshairFeatureEnabled = cfg.crosshairSupport
+            OsuWaveEngine.crosshairProcessList = cfg.crosshairProcs
+            OsuWaveEngine.crosshairHotkey = cfg.crosshairHotkey
+            OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson
+        }
+    }
+
+
+    Connections {
+        target: cfg
+        function onManualDragEnabledChanged() {
+            if (!cfg.manualDragEnabled) {
+                cfg.manualDragEditing = false
+                cfg.manualDragX = -1
+                cfg.manualDragY = -1
+            } else if (cfg.manualDragX < 0) {
+                cfg.manualDragEditing = true
+            }
+            root.syncLayerShell()
+            saveDebounce.restart()
+        }
+        function onManualDragEditingChanged() { root.syncLayerShell() ; saveDebounce.restart() }
+        function onCavaIslandEnabledChanged() { root.updateMask(); saveDebounce.restart() ; saveDebounce.restart() }
+        function onCavaIslandPosChanged() { root.updateMask(); saveDebounce.restart() ; saveDebounce.restart() }
+        function onCavaIslandGapChanged() { root.updateMask(); saveDebounce.restart() ; saveDebounce.restart() }
+        function onCavaIslandHeightChanged() { root.updateMask(); saveDebounce.restart() ; saveDebounce.restart() }
+    }
+
+    Connections {
+        target: OsuWaveEngine
+        function onToggleCrosshairRequested() {
+            if (cfg.crosshairSupport) cfg.crosshairEnabled = !cfg.crosshairEnabled
+        }
+    }
+
+    Window {
+        id: crosshairWin
+        width: 96; height: 96
+        color: "transparent"
+        readonly property bool activeNow: cfg.crosshairSupport && (cfg.crosshairEnabled || (cfg.crosshairAutoByProc && OsuWaveEngine.crosshairAutoActive)) && !(cfg.crosshairHideOnRmb && OsuWaveEngine.rmbPressed)
+        visible: activeNow
+        Component.onCompleted: IslandHelper.applyCrosshairWindow(crosshairWin)
+        onVisibleChanged: if (visible) IslandHelper.applyCrosshairWindow(crosshairWin)
+
+        Item {
+            anchors.centerIn: parent
+            width: 96; height: 96
+            opacity: cfg.crosshairAlpha
+
+            Rectangle {
+                visible: cfg.crosshairLength > 0
+                width: cfg.crosshairLength + cfg.crosshairOutline * 2
+                height: cfg.crosshairThickness + cfg.crosshairOutline * 2
+                x: 48 - cfg.crosshairGap - cfg.crosshairLength - cfg.crosshairOutline
+                y: 48 - Math.floor(cfg.crosshairThickness / 2) - cfg.crosshairOutline
+                color: cfg.crosshairColor; border.width: cfg.crosshairOutline; border.color: "#000000"
+            }
+            Rectangle {
+                visible: cfg.crosshairLength > 0
+                width: cfg.crosshairLength + cfg.crosshairOutline * 2
+                height: cfg.crosshairThickness + cfg.crosshairOutline * 2
+                x: 48 + cfg.crosshairGap - cfg.crosshairOutline
+                y: 48 - Math.floor(cfg.crosshairThickness / 2) - cfg.crosshairOutline
+                color: cfg.crosshairColor; border.width: cfg.crosshairOutline; border.color: "#000000"
+            }
+            Rectangle {
+                visible: cfg.crosshairLength > 0 && !cfg.crosshairTStyle
+                width: cfg.crosshairThickness + cfg.crosshairOutline * 2
+                height: cfg.crosshairLength + cfg.crosshairOutline * 2
+                x: 48 - Math.floor(cfg.crosshairThickness / 2) - cfg.crosshairOutline
+                y: 48 - cfg.crosshairGap - cfg.crosshairLength - cfg.crosshairOutline
+                color: cfg.crosshairColor; border.width: cfg.crosshairOutline; border.color: "#000000"
+            }
+            Rectangle {
+                visible: cfg.crosshairLength > 0
+                width: cfg.crosshairThickness + cfg.crosshairOutline * 2
+                height: cfg.crosshairLength + cfg.crosshairOutline * 2
+                x: 48 - Math.floor(cfg.crosshairThickness / 2) - cfg.crosshairOutline
+                y: 48 + cfg.crosshairGap - cfg.crosshairOutline
+                color: cfg.crosshairColor; border.width: cfg.crosshairOutline; border.color: "#000000"
+            }
+            Rectangle {
+                visible: cfg.crosshairDotSize > 0
+                width: cfg.crosshairDotSize + cfg.crosshairOutline * 2
+                height: cfg.crosshairDotSize + cfg.crosshairOutline * 2
+                x: 48 - Math.floor(cfg.crosshairDotSize / 2) - cfg.crosshairOutline
+                y: 48 - Math.floor(cfg.crosshairDotSize / 2) - cfg.crosshairOutline
+                color: cfg.crosshairColor; border.width: cfg.crosshairOutline; border.color: "#000000"
+            }
+        }
+    }
+
+}

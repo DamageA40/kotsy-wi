@@ -8,6 +8,7 @@ Window {
     id: dlg
     property var settingsObj
     readonly property bool isRu: settingsObj && settingsObj.lang === "ru"
+
     function tr(en, ru) { return isRu ? ru : en }
     property int activeTab: 0
     width: 660; height: 510
@@ -218,7 +219,7 @@ Window {
                 }
 
                 Repeater {
-                    model: [dlg.tr("Island", "Остров"), dlg.tr("Idle", "Без музыки"), dlg.tr("Sticker", "Мини-стикер"), dlg.tr("Visualizer", "Визуализатор"), dlg.tr("osu! Sync", "Синк с osu!"), dlg.tr("System", "Система")]
+                    model: [dlg.tr("Island", "Остров"), dlg.tr("Idle", "Без музыки"), dlg.tr("Sticker", "Мини-стикер"), dlg.tr("Visualizer", "Визуализатор"), dlg.tr("osu! Sync", "Синк с osu!")]
                     Rectangle {
                         Layout.fillWidth: true; height: 34; radius: 9
                         color: dlg.activeTab === index ? Qt.rgba(1, 1, 1, 0.11) : (navMa.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent")
@@ -253,11 +254,58 @@ Window {
                     SectionCard {
                         Text { text: dlg.tr("Behavior & Position", "Поведение и расположение"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         ToggleRow { titleText: dlg.tr("Over fullscreen windows", "Поверх полноэкранных окон"); subText: dlg.tr("Render island above fullscreen games", "Отображать островок поверх игр в фуллскрине"); checked: settingsObj.overFullscreen; onToggled: (v) => settingsObj.overFullscreen = v }
-                        SegmentedRow { labelText: dlg.tr("Top alignment", "Позиция сверху"); items: [dlg.tr("Left", "Слева"), dlg.tr("Center", "Центр"), dlg.tr("Right", "Справа")]; currentIndex: settingsObj.alignMode; onActivated: (i) => settingsObj.alignMode = i }
+                        SegmentedRow { labelText: dlg.tr("Top alignment", "Позиция сверху"); items: [dlg.tr("Left", "Слева"), dlg.tr("Center", "Центр"), dlg.tr("Right", "Справа")]; currentIndex: settingsObj ? settingsObj.alignMode : 1; onActivated: (i) => settingsObj.alignMode = i }
                         RowLayout {
-                            Text { text: dlg.tr("Edge / panel margin (px)", "Отступ от края / панели (px)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
-                            NumBox { from: 0; to: 120; value: settingsObj.topMargin; onModified: (v) => settingsObj.topMargin = v }
-                            NumBox { from: 0; to: 120; value: settingsObj.panelOffset; onModified: (v) => settingsObj.panelOffset = v }
+                            Layout.fillWidth: true; spacing: 8
+                            Text { text: dlg.tr("Top margin (px)", "Отступ сверху (px)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            NumBox {
+                                from: 0; to: 200
+                                value: settingsObj ? (settingsObj.topMargin + settingsObj.panelOffset) : 0
+                                onModified: (v) => { settingsObj.topMargin = v; settingsObj.panelOffset = 0 }
+                            }
+                            Rectangle {
+                                id: gmBtn
+                                width: 28; height: 28; radius: 8
+                                color: gmBtnMa.containsMouse ? Qt.lighter(settingsObj ? settingsObj.accentColor : "#38bdf8", 1.12) : "#1d2230"
+                                border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                scale: gmBtnMa.pressed ? 0.90 : (gmBtnMa.containsMouse ? 1.05 : 1.0)
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                                Canvas {
+                                    anchors.centerIn: parent; width: 16; height: 16
+                                    rotation: gameMarginPopup.visible ? 90 : 0
+                                    Behavior on rotation { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                                    onPaint: {
+                                        var ctx = getContext("2d");
+                                        ctx.reset();
+                                        ctx.translate(8, 8);
+                                        ctx.fillStyle = "#ffffff";
+                                        for (var i = 0; i < 8; i++) {
+                                            ctx.save();
+                                            ctx.rotate(i * Math.PI / 4);
+                                            ctx.fillRect(-1.3, -7, 2.6, 3);
+                                            ctx.restore();
+                                        }
+                                        ctx.beginPath();
+                                        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+                                        ctx.fill();
+                                        ctx.globalCompositeOperation = "destination-out";
+                                        ctx.beginPath();
+                                        ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+                                        ctx.fill();
+                                    }
+                                }
+                                MouseArea {
+                                    id: gmBtnMa; anchors.fill: parent; hoverEnabled: true
+                                    onClicked: gameMarginPopup.open()
+                                }
+                            }
+                        }
+                        ToggleRow {
+                            titleText: dlg.tr("Manual drag positioning (Experimental)", "Ручное положение драгом (Эксперимент)")
+                            subText: dlg.tr("Disables auto-alignment & per-game offsets; drag island & click Apply", "Отключает автовыравнивание и отступы игр; перетащите и нажмите «Применить»")
+                            checked: settingsObj ? settingsObj.manualDragEnabled : false
+                            onToggled: (v) => settingsObj.manualDragEnabled = v
                         }
                     }
                     SectionCard {
@@ -378,7 +426,7 @@ Window {
                         }
                         SegmentedRow {
                             labelText: dlg.tr("Sticker position", "Расположение стикера")
-                            items: [dlg.tr("Left", "Слева"), dlg.tr("Right", "Справа"), dlg.tr("Top", "Сверху")]
+                            items: [dlg.tr("Left", "Слева"), dlg.tr("Right", "Справа")]
                             currentIndex: settingsObj.miniStickerPos === "right" ? 1 : (settingsObj.miniStickerPos === "top" ? 2 : 0)
                             onActivated: (i) => settingsObj.miniStickerPos = (i === 1 ? "right" : (i === 2 ? "top" : "left"))
                         }
@@ -462,7 +510,7 @@ Window {
                         Text { text: dlg.tr("Cava Display", "Отображение Cava"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         ToggleRow { titleText: dlg.tr("In expanded island", "В раскрытом островке"); checked: settingsObj.cavaEnabled; onToggled: (v) => settingsObj.cavaEnabled = v }
                         ToggleRow { titleText: dlg.tr("In collapsed pill", "В свёрнутой плашке"); checked: settingsObj.miniCavaEnabled; onToggled: (v) => settingsObj.miniCavaEnabled = v }
-                        SegmentedRow { labelText: dlg.tr("Pill position", "Позиция в плашке"); items: [dlg.tr("Bottom", "Снизу"), dlg.tr("Top", "Сверху")]; currentIndex: settingsObj.miniCavaPos === "top" ? 1 : 0; onActivated: (i) => settingsObj.miniCavaPos = (i === 1 ? "top" : "bottom") }
+                        SegmentedRow { labelText: dlg.tr("Pill position", "Позиция в плашке"); items: [dlg.tr("Bottom", "Снизу")]; currentIndex: settingsObj.miniCavaPos === "top" ? 1 : 0; onActivated: (i) => settingsObj.miniCavaPos = (i === 1 ? "top" : "bottom") }
                         SegmentedRow { labelText: dlg.tr("Style", "Стиль"); items: [dlg.tr("Bars", "Столбики"), dlg.tr("Capsules", "Капсулы"), dlg.tr("Wave", "Волна")]; currentIndex: settingsObj.cavaRenderMode === "capsules" ? 1 : (settingsObj.cavaRenderMode === "wave" ? 2 : 0); onActivated: (i) => settingsObj.cavaRenderMode = (i === 1 ? "capsules" : (i === 2 ? "wave" : "bars")) }
                         SegmentedRow { labelText: dlg.tr("Color mode", "Окраска"); items: [dlg.tr("Accent", "Акцент"), dlg.tr("Gradient", "Градиент"), dlg.tr("Rainbow", "Радуга")]; currentIndex: settingsObj.cavaColorMode === "gradient" ? 1 : (settingsObj.cavaColorMode === "rainbow" ? 2 : 0); onActivated: (i) => settingsObj.cavaColorMode = (i === 1 ? "gradient" : (i === 2 ? "rainbow" : "accent")) }
                     }
@@ -524,5 +572,215 @@ Window {
             }
             }
         }
+
+                QQC2.Popup {
+            id: gameMarginPopup
+            anchors.centerIn: parent
+            width: 355; height: 330
+            modal: true; focus: true
+            property var rulesModel: []
+            function loadRules() {
+                try { rulesModel = JSON.parse(settingsObj && settingsObj.gameMarginsJson ? settingsObj.gameMarginsJson : "[]") }
+                catch (e) { rulesModel = [] }
+            }
+            function saveRules() {
+                if (settingsObj) settingsObj.gameMarginsJson = JSON.stringify(rulesModel)
+                loadRules()
+            }
+            onOpened: loadRules()
+
+            enter: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: 260; easing.type: Easing.OutBack }
+                }
+            }
+            exit: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 160; easing.type: Easing.InCubic }
+                    NumberAnimation { property: "scale"; from: 1.0; to: 0.92; duration: 160; easing.type: Easing.InCubic }
+                }
+            }
+
+            QQC2.Overlay.modal: Rectangle {
+                color: Qt.rgba(0, 0, 0, 0.55)
+                Behavior on opacity { NumberAnimation { duration: 200 } }
+            }
+
+            background: Rectangle {
+                radius: 15; color: "#151923"
+                border.color: Qt.rgba(1, 1, 1, 0.15); border.width: 1
+            }
+
+            contentItem: ColumnLayout {
+                spacing: 10
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: dlg.tr("Per-Game Top Margin", "Отступ сверху для игр"); color: "#ffffff"; font.pixelSize: 13; font.weight: Font.Bold; Layout.fillWidth: true }
+                    Rectangle {
+                        width: 24; height: 24; radius: 7
+                        color: gClsMa.containsMouse ? Qt.rgba(1,1,1,0.14) : "transparent"
+                        scale: gClsMa.pressed ? 0.9 : 1.0
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on scale { NumberAnimation { duration: 120 } }
+                        Item {
+                            anchors.centerIn: parent; width: 10; height: 10
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: -45 }
+                        }
+                        MouseArea { id: gClsMa; anchors.fill: parent; hoverEnabled: true; onClicked: gameMarginPopup.close() }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    DarkField { id: newProcInp; Layout.fillWidth: true; placeholder: dlg.tr("Process (e.g. dota2)", "Процесс (напр. dota2)") }
+                    DarkField { id: newMargInp; Layout.preferredWidth: 62; implicitWidth: 62; placeholder: "px" }
+                    Rectangle {
+                        Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 8
+                        color: addRuleMa.containsMouse ? Qt.lighter(settingsObj ? settingsObj.accentColor : "#38bdf8", 1.12) : (settingsObj ? settingsObj.accentColor : "#38bdf8")
+                        scale: addRuleMa.pressed ? 0.88 : (addRuleMa.containsMouse ? 1.06 : 1.0)
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                        Text { anchors.centerIn: parent; text: "+"; color: "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold }
+                        MouseArea {
+                            id: addRuleMa; anchors.fill: parent; hoverEnabled: true
+                            onClicked: {
+                                var pr = newProcInp.text.trim()
+                                var mg = parseInt(newMargInp.text.trim())
+                                if (pr !== "" && !isNaN(mg) && mg >= 0) {
+                                    var arr = gameMarginPopup.rulesModel.slice()
+                                    arr.push({ proc: pr, margin: mg })
+                                    gameMarginPopup.rulesModel = arr
+                                    gameMarginPopup.saveRules()
+                                    newProcInp.text = ""
+                                    newMargInp.text = ""
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Flickable {
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    clip: true
+                    interactive: contentHeight > height
+                    contentWidth: width
+                    contentHeight: rulesCol.implicitHeight
+                    Column {
+                        id: rulesCol
+                        width: parent.width
+                        spacing: 6
+                        Text {
+                            visible: gameMarginPopup.rulesModel.length === 0
+                            width: parent.width
+                            text: dlg.tr("No rules yet. Add process & offset above.", "Список пуст. Добавьте процесс и отступ в px.")
+                            color: "#64748b"; font.pixelSize: 11; wrapMode: Text.WordWrap
+                        }
+                        Repeater {
+                            model: gameMarginPopup.rulesModel
+                            delegate: Rectangle {
+                                id: ruleItem
+                                required property int index
+                                required property var modelData
+                                readonly property int rowIdx: index
+                                width: rulesCol.width; height: 32; radius: 8
+                                color: delRMa.containsMouse ? "#242b3d" : "#1d2230"
+                                border.color: delRMa.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.08); border.width: 1
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 6; spacing: 8
+                                    Text { text: ruleItem.modelData.proc; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Text { text: ruleItem.modelData.margin + " px"; color: settingsObj ? settingsObj.accentColor : "#38bdf8"; font.pixelSize: 11; font.weight: Font.Bold }
+                                    Rectangle {
+                                        z: 5
+                                        Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 6
+                                        color: delRMa.containsMouse ? "#ef4444" : "transparent"
+                                        scale: delRMa.pressed ? 0.85 : 1.0
+                                        Behavior on color { ColorAnimation { duration: 140 } }
+                                        Behavior on scale { NumberAnimation { duration: 120 } }
+                                        Item {
+                                            anchors.centerIn: parent; width: 10; height: 10
+                                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
+                                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: -45 }
+                                        }
+                                        MouseArea {
+                                            id: delRMa; anchors.fill: parent; hoverEnabled: true
+                                            onClicked: {
+                                                var arr = gameMarginPopup.rulesModel.slice()
+                                                arr.splice(ruleItem.rowIdx, 1)
+                                                if (settingsObj) settingsObj.gameMarginsJson = JSON.stringify(arr)
+                                                gameMarginPopup.rulesModel = arr
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        QQC2.Popup {
+            id: cavaIslandPopup
+            anchors.centerIn: parent
+            width: 340; height: 245
+            modal: true; focus: true
+
+            enter: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: 260; easing.type: Easing.OutBack }
+                }
+            }
+            exit: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 160; easing.type: Easing.InCubic }
+                    NumberAnimation { property: "scale"; from: 1.0; to: 0.92; duration: 160; easing.type: Easing.InCubic }
+                }
+            }
+
+            QQC2.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+            background: Rectangle { radius: 15; color: "#151923"; border.color: Qt.rgba(1, 1, 1, 0.15); border.width: 1 }
+
+            contentItem: ColumnLayout {
+                spacing: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: dlg.tr("Cava Island Settings", "Настройки островка Cava"); color: "#ffffff"; font.pixelSize: 13; font.weight: Font.Bold; Layout.fillWidth: true }
+                    Rectangle {
+                        width: 24; height: 24; radius: 7; color: ciClsMa.containsMouse ? Qt.rgba(1,1,1,0.14) : "transparent"
+                        Item {
+                            anchors.centerIn: parent; width: 10; height: 10
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: -45 }
+                        }
+                        MouseArea { id: ciClsMa; anchors.fill: parent; hoverEnabled: true; onClicked: cavaIslandPopup.close() }
+                    }
+                }
+
+                SegmentedRow {
+                    labelText: dlg.tr("Position", "Положение")
+                    items: [dlg.tr("Left", "Слева"), dlg.tr("Right", "Справа"), dlg.tr("Bottom", "Снизу")]
+                    currentIndex: settingsObj ? (settingsObj.cavaIslandPos === "left" ? 0 : (settingsObj.cavaIslandPos === "right" ? 1 : 2)) : 2
+                    onActivated: (i) => { if (settingsObj) settingsObj.cavaIslandPos = (i === 0 ? "left" : (i === 1 ? "right" : "bottom")) }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: dlg.tr("Gap from player (px)", "Отступ от плеера (px)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                    NumBox { from: 2; to: 40; value: settingsObj ? settingsObj.cavaIslandGap : 6; onModified: (v) => settingsObj.cavaIslandGap = v }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: dlg.tr("Island height (px)", "Высота островка (px)"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                    NumBox { from: 14; to: 42; value: settingsObj ? settingsObj.cavaIslandHeight : 22; onModified: (v) => settingsObj.cavaIslandHeight = v }
+                }
+
+                Item { Layout.fillHeight: true }
+            }
+        }
+
     }
 }
