@@ -6,6 +6,7 @@ import KotsyWi
 Item {
     id: rootItem
     property var settingsObj: null
+    readonly property real animScale: settingsObj ? (settingsObj.animMode === 0 ? 0.0 : (settingsObj.animMode === 2 ? (10.0 / Math.max(2, settingsObj.animCustomSpeed || 10)) : 1.0)) : 1.0
     readonly property bool isRu: settingsObj && settingsObj.lang === "ru"
     function tr(en, ru) { return isRu ? ru : en }
     function openSystemWindow() {
@@ -19,10 +20,7 @@ Item {
         catch (e) { return { totalRam: "0.0", totalCpu: "0.00", selfPid: "—", cavaPid: "—", cavaRunning: false } }
     }
 
-    readonly property var components: {
-        try { return JSON.parse(OsuWaveEngine.sysComponentsJson) }
-        catch (e) { return [] }
-    }
+    readonly property var components: OsuWaveEngine.sysComponents
 
     Timer {
         interval: 1500
@@ -61,8 +59,8 @@ Item {
                         width: 26; height: 26; radius: 8
                         color: clsMa.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "#181d29"
                         scale: clsMa.pressed ? 0.9 : 1.0
-                        Behavior on color { ColorAnimation { duration: 140 } }
-                        Behavior on scale { NumberAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: Math.round(140 * rootItem.animScale) } }
+                        Behavior on scale { NumberAnimation { duration: Math.round(120 * rootItem.animScale) } }
                         Item {
                             anchors.centerIn: parent; width: 10; height: 10
                             Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
@@ -109,21 +107,23 @@ Item {
 
                 // Общая сегментированная шкала распределения памяти по модулям
                 Rectangle {
-                    Layout.fillWidth: true; height: 26; radius: 9; color: "#151923"
+                    Layout.fillWidth: true; height: 26; radius: 9; color: "#151923"; clip: true
                     border.color: Qt.rgba(1, 1, 1, 0.08); border.width: 1
-                    Row {
+                    RowLayout {
                         anchors.fill: parent; anchors.margins: 5; spacing: 3
                         Repeater {
-                            model: 5
+                            model: 6
                             Rectangle {
                                 required property int index
                                 readonly property var itemData: rootItem.components[index] || ({ share: 0, color: "#38bdf8" })
                                 visible: itemData.share > 0.01
-                                height: parent.height
-                                width: Math.max(8, (parent.width - 12) * itemData.share)
+                                Layout.fillHeight: true
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: Math.max(1, Math.round(itemData.share * 1000))
+                                Layout.minimumWidth: 6
                                 radius: 4
                                 color: itemData.color
-                                Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                                Behavior on Layout.preferredWidth { NumberAnimation { duration: Math.round(320 * rootItem.animScale); easing.type: Easing.OutCubic } }
                             }
                         }
                     }
@@ -136,11 +136,13 @@ Item {
 
                 // Список карточек по каждому модулю
                 QQC2.ScrollView {
+                    id: sysScroll
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    contentWidth: availableWidth
                     ColumnLayout {
-                        width: parent.width; spacing: 8
+                        width: sysScroll.availableWidth; spacing: 8
                         Repeater {
-                            model: 5
+                            model: 6
                             delegate: Rectangle {
                                 required property int index
                                 readonly property var itemData: rootItem.components[index] || ({ name: "", desc: "", ramMb: "0.0", cpuPct: "0.00", share: 0, active: false, color: "#38bdf8" })
@@ -176,7 +178,7 @@ Item {
                                             height: parent.height; radius: 2
                                             width: parent.width * Math.min(1.0, Math.max(0.02, itemData.share))
                                             color: itemData.color
-                                            Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                                            Behavior on width { NumberAnimation { duration: Math.round(320 * rootItem.animScale); easing.type: Easing.OutCubic } }
                                         }
                                     }
                                 }

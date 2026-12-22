@@ -8,6 +8,7 @@
 
 class IslandHelper : public QObject {
     Q_OBJECT
+    QHash<QQuickWindow*, QRegion> m_lastMaskRegion;
     QML_ELEMENT
     QML_SINGLETON
 
@@ -38,7 +39,7 @@ public:
         if (menuOpen) {
             reg += QRegion(mx, my, qMax(1, mw), qMax(1, mh));
         }
-        win->setMask(reg);
+        if (m_lastMaskRegion.value(win) != reg) { m_lastMaskRegion.insert(win, reg); win->setMask(reg); }
     }
 
     Q_INVOKABLE void applyDialogWindow(QQuickWindow *win) {
@@ -86,6 +87,22 @@ public:
                 lsw->setAnchors(a);
                 lsw->setMargins(QMargins(qMax(0, leftMargin), qMax(0, topMargin), 0, 0));
             }
+            lsw->setExclusiveZone(-1);
+            lsw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+        }
+    }
+
+
+    Q_INVOKABLE void applyKeysOverlayWindow(QQuickWindow *win, bool overFullscreen, int rightMargin, int bottomMargin) {
+        if (!win) return;
+        if (win->isVisible()) win->close();
+        win->create();
+        if (auto *lsw = LayerShellQt::Window::get(win)) {
+            lsw->setLayer(overFullscreen ? LayerShellQt::Window::LayerOverlay : LayerShellQt::Window::LayerTop);
+            LayerShellQt::Window::Anchors a = LayerShellQt::Window::AnchorBottom;
+            a |= LayerShellQt::Window::AnchorRight;
+            lsw->setAnchors(a);
+            lsw->setMargins(QMargins(0, 0, qMax(0, rightMargin), qMax(0, bottomMargin)));
             lsw->setExclusiveZone(-1);
             lsw->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
         }

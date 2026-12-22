@@ -48,7 +48,19 @@ class OsuWaveEngine : public QObject {
     Q_PROPERTY(QString crosshairHotkey READ crosshairHotkey WRITE setCrosshairHotkey NOTIFY crosshairHotkeyChanged)
     Q_PROPERTY(QString processListText READ processListText NOTIFY sysStatsChanged)
     Q_PROPERTY(QString sysComponentsJson READ sysComponentsJson NOTIFY sysStatsChanged)
+    Q_PROPERTY(QVariantList sysComponents READ sysComponents NOTIFY sysStatsChanged)
     Q_PROPERTY(QString sysSummaryJson READ sysSummaryJson NOTIFY sysStatsChanged)
+        Q_PROPERTY(bool keysFeatureEnabled READ keysFeatureEnabled WRITE setKeysFeatureEnabled NOTIFY keysStateChanged)
+    Q_PROPERTY(bool keysAlwaysActive READ keysAlwaysActive WRITE setKeysAlwaysActive NOTIFY keysStateChanged)
+    Q_PROPERTY(QString keysProcessList READ keysProcessList WRITE setKeysProcessList NOTIFY keysStateChanged)
+    Q_PROPERTY(QString keysBindingsJson READ keysBindingsJson WRITE setKeysBindingsJson NOTIFY keysStateChanged)
+    Q_PROPERTY(bool keysCountEnabled READ keysCountEnabled WRITE setKeysCountEnabled NOTIFY keysStateChanged)
+    Q_PROPERTY(bool keysAutoActive READ keysAutoActive NOTIFY keysStateChanged)
+    Q_PROPERTY(QString keysStateJson READ keysStateJson NOTIFY keysStateChanged)
+    Q_PROPERTY(QVariantList keysState READ keysState NOTIFY keysStateChanged)
+    Q_PROPERTY(int keysKps READ keysKps NOTIFY keysStateChanged)
+    Q_PROPERTY(double keysInMs READ keysInMs NOTIFY keysStateChanged)
+    Q_PROPERTY(double keysAvgMs READ keysAvgMs NOTIFY keysStateChanged)
     Q_PROPERTY(bool uiWindowsLoaded READ uiWindowsLoaded WRITE setUiWindowsLoaded NOTIFY sysStatsChanged)
 
 public:
@@ -86,6 +98,23 @@ public:
     void setCrosshairProcessList(const QString &list);
     QString crosshairHotkey() const { return m_crosshairHotkey; }
     void setCrosshairHotkey(const QString &hk);
+        bool keysFeatureEnabled() const { return m_keysFeatureEnabled; }
+    void setKeysFeatureEnabled(bool v);
+    bool keysAlwaysActive() const { return m_keysAlwaysActive; }
+    void setKeysAlwaysActive(bool v);
+    QString keysProcessList() const { return m_keysProcessList; }
+    void setKeysProcessList(const QString &v);
+    QString keysBindingsJson() const { return m_keysBindingsJson; }
+    void setKeysBindingsJson(const QString &v);
+    bool keysCountEnabled() const { return m_keysCountEnabled; }
+    void setKeysCountEnabled(bool v);
+    bool keysAutoActive() const { return m_keysAutoActive; }
+    QString keysStateJson() const { return m_keysStateJson; }
+    QVariantList keysState() const { return m_keysState; }
+    int keysKps() const { return m_keysKps; }
+    double keysInMs() const { return m_keysInMs; }
+    double keysAvgMs() const { return m_keysAvgMs; }
+    Q_INVOKABLE void resetKeysCounts();
     Q_INVOKABLE QString loadConfigJson();
     Q_INVOKABLE void saveConfigJson(const QString &json);
 public Q_SLOTS:
@@ -93,6 +122,7 @@ public Q_SLOTS:
 
     QString processListText() const { return m_processListText; }
     QString sysComponentsJson() const { return m_sysComponentsJson; }
+    QVariantList sysComponents() const { return m_sysComponents; }
     QString sysSummaryJson() const { return m_sysSummaryJson; }
     bool uiWindowsLoaded() const { return m_uiWindowsLoaded; }
     void setUiWindowsLoaded(bool v) { if (m_uiWindowsLoaded != v) { m_uiWindowsLoaded = v; refreshSysStats(); } }
@@ -120,6 +150,7 @@ signals:
     void crosshairAutoChanged();
     void rmbPressedChanged();
     void gameMarginsChanged();
+    void keysStateChanged();
     void crosshairHotkeyChanged();
     void toggleCrosshairRequested();
 
@@ -186,8 +217,21 @@ private:
     void pollCrosshairTriggers();
     QString m_processListText;
     QString m_sysComponentsJson = QStringLiteral("[]");
+    QVariantList m_sysComponents;
     QString m_sysSummaryJson = QStringLiteral("{}");
     bool m_uiWindowsLoaded = false;
+    bool m_keysFeatureEnabled = false;
+    bool m_keysAlwaysActive = false;
+    QString m_keysProcessList;
+    QString m_keysBindingsJson = QStringLiteral("[{\"key\":\"Z\",\"label\":\"Z\"},{\"key\":\"M\",\"label\":\"M\"},{\"key\":\"D\",\"label\":\"D\"},{\"key\":\",\",\"label\":\",\"}]");
+    bool m_keysCountEnabled = true;
+    bool m_keysAutoActive = false;
+    QString m_keysStateJson = QStringLiteral("[]");
+    QVariantList m_keysState;
+    int m_keysKps = 0;
+    double m_keysInMs = 0.0;
+    double m_keysAvgMs = 0.0;
+
     quint64 m_prevProcTicks = 0;
     double m_baseSelfMb = 0.0;
     bool m_settingsOpen = false;

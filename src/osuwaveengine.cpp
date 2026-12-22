@@ -1,3 +1,6 @@
+#include <sys/stat.h>
+#include <QSettings>
+#include <sys/time.h>
 #include <QStandardPaths>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -29,7 +32,7 @@ OsuWaveEngine::OsuWaveEngine(QObject *parent) : QObject(parent) {
     QDir().mkpath(QDir::homePath() + QStringLiteral("/.config/cava"));
     connect(&m_pollTimer, &QTimer::timeout, this, &OsuWaveEngine::pollMpris);
     connect(&m_hotkeyTimer, &QTimer::timeout, this, &OsuWaveEngine::pollCrosshairTriggers);
-    m_hotkeyTimer.start(25);
+    m_hotkeyTimer.start(8);
     QDBusConnection::sessionBus().registerService(QStringLiteral("org.kotsy.wi"));
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/ActiveWin"), this, QDBusConnection::ExportScriptableSlots);
     installKwinActiveWindowHook();
@@ -556,6 +559,13 @@ void OsuWaveEngine::refreshSysStats() {
             uiLoaded ? QStringLiteral("Загружено в память (QML Loader)") : QStringLiteral("Выгружено (0 МБ в фоне)"),
             shownUiMb, 0.0, uiLoaded, QStringLiteral("#ec4899"));
 
+    const double keysMb = m_keysFeatureEnabled ? 3.6 : 0.0;
+    addComp(QStringLiteral("Key Overlay"), QStringLiteral("Оверлей клавиш"),
+            m_keysFeatureEnabled ? QStringLiteral("evdev input hook, KPS & latency") : QStringLiteral("Disabled in menu"),
+            m_keysFeatureEnabled ? QStringLiteral("Захват клавиш evdev, KPS и задержка") : QStringLiteral("Выключено в меню"),
+            keysMb, m_keysFeatureEnabled ? 0.12 : 0.0, m_keysFeatureEnabled, QStringLiteral("#f43f5e"));
+
+    m_sysComponents = compArr.toVariantList();
     m_sysComponentsJson = QString::fromUtf8(QJsonDocument(compArr).toJson(QJsonDocument::Compact));
 
     QJsonObject sumObj;
@@ -568,6 +578,74 @@ void OsuWaveEngine::refreshSysStats() {
 
     m_processListText = procs.join(QLatin1Char('\n'));
     emit sysStatsChanged();
+}
+
+
+static int qtKeyNameToLinuxCode(const QString &k);
+struct TrackedKeyItem { int code = 0; QString key; QString label; bool pressed = false; qint64 count = 0; };
+static QList<TrackedKeyItem> s_trackedKeys;
+static QList<qint64> s_hitTimestampsMs;
+static double s_emaInMs = 0.0, s_sumInMs = 0.0;
+static qint64 s_cntIn = 0;
+
+static void rebuildTrackedKeys(const QString &json) {
+    QList<TrackedKeyItem> next;
+    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+    if (doc.isArray()) {
+        for (const QJsonValue &v : doc.array()) {
+            const QJsonObject o = v.toObject();
+            const QString k = o.value(QStringLiteral("key")).toString().trimmed();
+            const QString lbl = o.value(QStringLiteral("label")).toString().trimmed();
+            if (k.isEmpty()) continue;
+            TrackedKeyItem item; item.key = k; item.label = lbl.isEmpty() ? k.toUpper() : lbl; item.code = qtKeyNameToLinuxCode(k);
+            for (const auto &old : s_trackedKeys) { if (old.code == item.code) { item.count = old.count; item.pressed = old.pressed; break; } }
+            next.append(item);
+        }
+    }
+    s_trackedKeys = next;
+}
+
+static QVariantList serializeTrackedKeysList() {
+    QVariantList list;
+    list.reserve(s_trackedKeys.size());
+    for (const auto &it : s_trackedKeys) {
+        QVariantMap m;
+        m.insert(QStringLiteral("key"), it.key);
+        m.insert(QStringLiteral("label"), it.label);
+        m.insert(QStringLiteral("pressed"), it.pressed);
+        m.insert(QStringLiteral("count"), it.count);
+        list.append(m);
+    }
+    return list;
+}
+
+static QString serializeTrackedKeys() {
+    QJsonArray arr;
+    for (const auto &it : s_trackedKeys) {
+        QJsonObject o; o[QStringLiteral("key")] = it.key; o[QStringLiteral("label")] = it.label;
+        o[QStringLiteral("pressed")] = it.pressed; o[QStringLiteral("count")] = it.count;
+        arr.append(o);
+    }
+    return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+void OsuWaveEngine::setKeysFeatureEnabled(bool v) {
+    if (m_keysFeatureEnabled != v) { m_keysFeatureEnabled = v; if (v) rebuildTrackedKeys(m_keysBindingsJson); m_keysState = serializeTrackedKeysList();
+    m_keysStateJson = serializeTrackedKeys(); emit keysStateChanged(); }
+}
+void OsuWaveEngine::setKeysAlwaysActive(bool v) { if (m_keysAlwaysActive != v) { m_keysAlwaysActive = v; emit keysStateChanged(); } }
+void OsuWaveEngine::setKeysProcessList(const QString &v) { if (m_keysProcessList != v) { m_keysProcessList = v; emit keysStateChanged(); } }
+void OsuWaveEngine::setKeysBindingsJson(const QString &v) {
+    if (m_keysBindingsJson != v) { m_keysBindingsJson = v; rebuildTrackedKeys(v); m_keysState = serializeTrackedKeysList();
+    m_keysStateJson = serializeTrackedKeys(); emit keysStateChanged(); }
+}
+void OsuWaveEngine::setKeysCountEnabled(bool v) { if (m_keysCountEnabled != v) { m_keysCountEnabled = v; emit keysStateChanged(); } }
+void OsuWaveEngine::resetKeysCounts() {
+    for (auto &it : s_trackedKeys) { it.count = 0; it.pressed = false; }
+    s_hitTimestampsMs.clear(); s_emaInMs = 0.0; s_sumInMs = 0.0; s_cntIn = 0;
+    m_keysKps = 0; m_keysInMs = 0.0; m_keysAvgMs = 0.0; m_keysState = serializeTrackedKeysList();
+    m_keysStateJson = serializeTrackedKeys();
+    emit keysStateChanged();
 }
 
 void OsuWaveEngine::setCrosshairFeatureEnabled(bool en) {
@@ -642,6 +720,42 @@ void OsuWaveEngine::setCrosshairHotkey(const QString &hk) {
 
 static int qtKeyNameToLinuxCode(const QString &k) {
     const QString u = k.trimmed().toUpper();
+    if (u.size() == 1) {
+        switch (u[0].toLatin1()) {
+            case 'Q': return KEY_Q; case 'W': return KEY_W; case 'E': return KEY_E; case 'R': return KEY_R;
+            case 'T': return KEY_T; case 'Y': return KEY_Y; case 'U': return KEY_U; case 'I': return KEY_I;
+            case 'O': return KEY_O; case 'P': return KEY_P; case 'A': return KEY_A; case 'S': return KEY_S;
+            case 'D': return KEY_D; case 'F': return KEY_F; case 'G': return KEY_G; case 'H': return KEY_H;
+            case 'J': return KEY_J; case 'K': return KEY_K; case 'L': return KEY_L; case 'Z': return KEY_Z;
+            case 'X': return KEY_X; case 'C': return KEY_C; case 'V': return KEY_V; case 'B': return KEY_B;
+            case 'N': return KEY_N; case 'M': return KEY_M;
+            case '1': return KEY_1; case '2': return KEY_2; case '3': return KEY_3; case '4': return KEY_4;
+            case '5': return KEY_5; case '6': return KEY_6; case '7': return KEY_7; case '8': return KEY_8;
+            case '9': return KEY_9; case '0': return KEY_0;
+            case ',': return KEY_COMMA; case '.': return KEY_DOT; case '/': return KEY_SLASH;
+            case ';': return KEY_SEMICOLON; case '\'': return KEY_APOSTROPHE;
+            case '[': return KEY_LEFTBRACE; case ']': return KEY_RIGHTBRACE;
+            case '-': return KEY_MINUS; case '=': return KEY_EQUAL;
+            default: break;
+        }
+    }
+    if (u == QLatin1String("COMMA")) return KEY_COMMA;
+    if (u == QLatin1String("DOT") || u == QLatin1String("PERIOD")) return KEY_DOT;
+    if (u == QLatin1String("SEMICOLON")) return KEY_SEMICOLON;
+    if (u == QLatin1String("SLASH")) return KEY_SLASH;
+    if (u == QLatin1String("RETURN") || u == QLatin1String("ENTER")) return KEY_ENTER;
+    if (u == QLatin1String("SPACE")) return KEY_SPACE;
+    if (u == QLatin1String("TAB")) return KEY_TAB;
+    if (u == QLatin1String("LSHIFT") || u == QLatin1String("SHIFT")) return KEY_LEFTSHIFT;
+    if (u == QLatin1String("RSHIFT")) return KEY_RIGHTSHIFT;
+    if (u == QLatin1String("LCTRL") || u == QLatin1String("CTRL")) return KEY_LEFTCTRL;
+    if (u == QLatin1String("RCTRL")) return KEY_RIGHTCTRL;
+    if (u == QLatin1String("LALT") || u == QLatin1String("ALT")) return KEY_LEFTALT;
+    if (u == QLatin1String("RALT")) return KEY_RIGHTALT;
+    if (u == QLatin1String("UP")) return KEY_UP;
+    if (u == QLatin1String("DOWN")) return KEY_DOWN;
+    if (u == QLatin1String("LEFT")) return KEY_LEFT;
+    if (u == QLatin1String("RIGHT")) return KEY_RIGHT;
     if (u == QLatin1String("RETURN") || u == QLatin1String("ENTER")) return KEY_ENTER;
     if (u == QLatin1String("SPACE")) return KEY_SPACE;
     if (u == QLatin1String("TAB")) return KEY_TAB;
@@ -690,20 +804,53 @@ static bool matchPidAgainstTargets(qint64 pid, const QStringList &targets) {
     return false;
 }
 
-static bool isAnyTargetProcessRunning(const QStringList &targets) {
-    if (targets.isEmpty()) return false;
+struct UserProcEntry {
+    qint64 pid = 0;
+    QString comm;
+    QString cmdline;
+};
+
+static QList<UserProcEntry> collectUserProcesses() {
+    QList<UserProcEntry> out;
+    const uid_t myUid = getuid();
     QDir procDir(QStringLiteral("/proc"));
     for (const QString &entry : procDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         bool ok = false;
         const qint64 pid = entry.toLongLong(&ok);
         if (!ok || pid <= 1) continue;
-        if (matchPidAgainstTargets(pid, targets)) return true;
+
+        const QByteArray procPath = "/proc/" + entry.toLatin1();
+        struct stat st;
+        if (stat(procPath.constData(), &st) != 0 || st.st_uid != myUid) continue;
+
+        UserProcEntry p;
+        p.pid = pid;
+        QFile commF(QString::fromLatin1(procPath) + QStringLiteral("/comm"));
+        if (commF.open(QIODevice::ReadOnly)) p.comm = QString::fromUtf8(commF.readAll()).trimmed().toLower();
+        QFile cmdF(QString::fromLatin1(procPath) + QStringLiteral("/cmdline"));
+        if (cmdF.open(QIODevice::ReadOnly)) {
+            QByteArray raw = cmdF.readAll();
+            raw.replace('\0', ' ');
+            p.cmdline = QString::fromUtf8(raw).trimmed().toLower();
+        }
+        if (!p.comm.isEmpty() || !p.cmdline.isEmpty()) out.append(p);
+    }
+    return out;
+}
+
+static bool matchTargetsInSnapshot(const QList<UserProcEntry> &procs, const QStringList &targets) {
+    if (targets.isEmpty()) return false;
+    for (const auto &p : procs) {
+        if (p.cmdline.contains(QLatin1String("kotsy-wi")) || p.comm == QLatin1String("kotsy-wi")) continue;
+        for (const QString &t : targets) {
+            if (p.comm == t || p.comm.contains(t) || p.cmdline.contains(t)) return true;
+        }
     }
     return false;
 }
 
 void OsuWaveEngine::pollCrosshairTriggers() {
-    if (!m_crosshairFeatureEnabled && m_gameMarginsJson.trimmed().isEmpty()) {
+    if (!m_crosshairFeatureEnabled && !m_keysFeatureEnabled && m_gameMarginsJson.trimmed().isEmpty()) {
         if (m_rmbPressed) { m_rmbPressed = false; emit rmbPressedChanged(); }
         if (m_activeGameTopMargin != -1) { m_activeGameTopMargin = -1; emit gameMarginsChanged(); }
         return;
@@ -775,6 +922,71 @@ void OsuWaveEngine::pollCrosshairTriggers() {
         m_hotkeyWasDown = comboDown;
     }
 
+
+    // 4. Универсальный оверлей клавиш (evdev + KPS + задержка IN/AVG)
+    if (m_keysFeatureEnabled) {
+        if (s_trackedKeys.isEmpty() && !m_keysBindingsJson.isEmpty()) rebuildTrackedKeys(m_keysBindingsJson);
+
+        const bool activeNow = m_keysAlwaysActive || m_keysAutoActive;
+        bool stateDirty = false;
+
+        struct timeval tvNow;
+        gettimeofday(&tvNow, nullptr);
+        const double nowSec = tvNow.tv_sec + tvNow.tv_usec / 1000000.0;
+
+        for (int fd : inputFds) {
+            struct input_event ev;
+            while (read(fd, &ev, sizeof(ev)) == sizeof(ev)) {
+                if (ev.type == EV_KEY && (ev.value == 0 || ev.value == 1) && ev.code > 0) {
+                    const double evSec = ev.time.tv_sec + ev.time.tv_usec / 1000000.0;
+                    const double rawMs = qMax(0.05, (nowSec - evSec) * 1000.0);
+                    if (rawMs < 120.0) {
+                        s_emaInMs = (s_emaInMs <= 0.0) ? rawMs : (s_emaInMs * 0.7 + rawMs * 0.3);
+                        s_sumInMs += rawMs;
+                        s_cntIn++;
+                    }
+                    if (activeNow) {
+                        for (auto &tk : s_trackedKeys) {
+                            if (tk.code == ev.code) {
+                                const bool down = (ev.value == 1);
+                                if (down && !tk.pressed) {
+                                    if (m_keysCountEnabled) tk.count++;
+                                    s_hitTimestampsMs.append(nowMs);
+                                }
+                                if (tk.pressed != down) { tk.pressed = down; stateDirty = true; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (auto &tk : s_trackedKeys) {
+            const bool down = activeNow && (tk.code > 0) && isDown(tk.code);
+            if (down && !tk.pressed) {
+                if (m_keysCountEnabled) tk.count++;
+                s_hitTimestampsMs.append(nowMs);
+            }
+            if (tk.pressed != down) { tk.pressed = down; stateDirty = true; }
+        }
+
+        while (!s_hitTimestampsMs.isEmpty() && (nowMs - s_hitTimestampsMs.first() > 1000)) {
+            s_hitTimestampsMs.removeFirst();
+            stateDirty = true;
+        }
+
+        const int nextKps = s_hitTimestampsMs.size();
+        const double nextAvg = (s_cntIn > 0) ? (s_sumInMs / s_cntIn) : 0.0;
+        if (stateDirty || m_keysKps != nextKps || qAbs(m_keysInMs - s_emaInMs) > 0.05) {
+            m_keysKps = nextKps;
+            m_keysInMs = s_emaInMs;
+            m_keysAvgMs = nextAvg;
+            m_keysState = serializeTrackedKeysList();
+    m_keysStateJson = serializeTrackedKeys();
+            emit keysStateChanged();
+        }
+    }
+
     // Проверка фокуса окна целевого процесса (раз в ~450 мс)
     static qint64 lastFocusCheckMs = 0;
     if (nowMs - lastFocusCheckMs < 450) return;
@@ -786,10 +998,31 @@ void OsuWaveEngine::pollCrosshairTriggers() {
         if (!t.isEmpty()) targets << t;
     }
 
-    const bool focused = isAnyTargetProcessRunning(targets);
+    const auto userProcs = collectUserProcesses();
+        const bool focused = matchTargetsInSnapshot(userProcs, targets);
     if (m_crosshairAutoActive != focused) {
         m_crosshairAutoActive = focused;
         emit crosshairAutoChanged();
+    }
+
+
+    if (m_keysFeatureEnabled && !m_keysAlwaysActive) {
+        QStringList kTargets;
+        for (const QString &raw : m_keysProcessList.split(QRegularExpression(QStringLiteral("[,;\\n]+")), Qt::SkipEmptyParts)) {
+            const QString t = raw.trimmed().toLower();
+            if (!t.isEmpty()) kTargets << t;
+        }
+        static QList<UserProcEntry> cachedProcs;
+        cachedProcs = collectUserProcesses();
+        const bool kFocused = matchTargetsInSnapshot(cachedProcs, kTargets);
+        if (m_keysAutoActive != kFocused) {
+            m_keysAutoActive = kFocused;
+            if (!kFocused) {
+                resetKeysCounts();
+            } else {
+                emit keysStateChanged();
+            }
+        }
     }
 
     // 3. Проверка отступа островка для запущенных/активных игр
@@ -802,7 +1035,7 @@ void OsuWaveEngine::pollCrosshairTriggers() {
                 const QJsonObject obj = val.toObject();
                 const QString proc = obj.value(QStringLiteral("proc")).toString().trimmed().toLower();
                 const int margin = obj.value(QStringLiteral("margin")).toInt(-1);
-                if (!proc.isEmpty() && margin >= 0 && isAnyTargetProcessRunning({proc})) {
+                if (!proc.isEmpty() && margin >= 0 && matchTargetsInSnapshot(collectUserProcesses(), {proc})) {
                     matchedMargin = margin;
                     break;
                 }
@@ -822,7 +1055,16 @@ QString OsuWaveEngine::loadConfigJson() {
     if (f.open(QIODevice::ReadOnly)) {
         return QString::fromUtf8(f.readAll());
     }
-    return QStringLiteral("{}");
+    // Миграция старых настроек из QSettings при первом запуске
+    QSettings oldCfg(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/kotsy/kotsy-wi.conf"), QSettings::IniFormat);
+    QJsonObject obj;
+    for (const QString &k : oldCfg.allKeys()) {
+        const QString cleanKey = k.contains(QLatin1Char('/')) ? k.section(QLatin1Char('/'), -1) : k;
+        obj[cleanKey] = QJsonValue::fromVariant(oldCfg.value(k));
+    }
+    const QString migrated = QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Indented));
+    if (!obj.isEmpty()) saveConfigJson(migrated);
+    return migrated;
 }
 
 void OsuWaveEngine::saveConfigJson(const QString &json) {

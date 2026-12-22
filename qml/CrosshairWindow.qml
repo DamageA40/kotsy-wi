@@ -6,6 +6,7 @@ import KotsyWi
 Item {
     id: rootItem
     property var settingsObj: null
+    readonly property real animScale: settingsObj ? (settingsObj.animMode === 0 ? 0.0 : (settingsObj.animMode === 2 ? (10.0 / Math.max(2, settingsObj.animCustomSpeed || 10)) : 1.0)) : 1.0
     readonly property bool isRu: settingsObj && settingsObj.lang === "ru"
     function tr(en, ru) { return isRu ? ru : en }
     function openCrosshairSettings() { dlg.show(); dlg.raise() }
@@ -53,11 +54,11 @@ Item {
         Rectangle {
             width: 36; height: 20; radius: 10
             color: checked ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : ("#23293a")
-            Behavior on color { ColorAnimation { duration: 140 } }
+            Behavior on color { ColorAnimation { duration: Math.round(140 * rootItem.animScale) } }
             Rectangle {
                 width: 14; height: 14; radius: 7; y: 3
                 x: checked ? 19 : 3; color: "#ffffff"
-                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: Math.round(140 * rootItem.animScale); easing.type: Easing.OutCubic } }
             }
             MouseArea { anchors.fill: parent; onClicked: toggled(!checked) }
         }

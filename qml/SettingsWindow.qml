@@ -7,6 +7,7 @@ import KotsyWi 1.0
 Window {
     id: dlg
     property var settingsObj
+    readonly property real animScale: settingsObj ? (settingsObj.animMode === 0 ? 0.0 : (settingsObj.animMode === 2 ? (10.0 / Math.max(2, settingsObj.animCustomSpeed || 10)) : 1.0)) : 1.0
     readonly property bool isRu: settingsObj && settingsObj.lang === "ru"
 
     function tr(en, ru) { return isRu ? ru : en }
@@ -70,12 +71,12 @@ Window {
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
             width: 38; height: 20; radius: 10
             color: checked ? settingsObj.accentColor : "#23293a"
-            Behavior on color { ColorAnimation { duration: 140 } }
+            Behavior on color { ColorAnimation { duration: Math.round(140 * dlg.animScale) } }
             Rectangle {
                 width: 16; height: 16; radius: 8; y: 2
                 x: checked ? 20 : 2
                 color: "#ffffff"
-                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: Math.round(150 * dlg.animScale); easing.type: Easing.OutCubic } }
             }
             MouseArea { anchors.fill: parent; onClicked: toggled(!checked) }
         }
@@ -107,25 +108,47 @@ Window {
     }
 
     component NumBox: Rectangle {
+        id: box
         property int value: 0
         property int from: 0
         property int to: 100
         property int step: 1
         signal modified(int newVal)
-        width: 96; height: 28; radius: 8
-        color: "#0d1017"; border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+        width: 96; height: 28; radius: 8; color: "#1d2230"; border.color: numInp.activeFocus ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : Qt.rgba(1, 1, 1, 0.14); border.width: 1
         RowLayout {
             anchors.fill: parent; spacing: 0
             Rectangle {
-                width: 26; height: 26; radius: 7; color: minusMa.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                Layout.preferredWidth: 26; Layout.fillHeight: true; color: "transparent"
                 Text { anchors.centerIn: parent; text: "−"; color: "#cbd5e1"; font.pixelSize: 13; font.weight: Font.Bold }
-                MouseArea { id: minusMa; anchors.fill: parent; hoverEnabled: true; onClicked: modified(Math.max(from, value - step)) }
+                MouseArea { anchors.fill: parent; onClicked: { var v = Math.max(box.from, box.value - box.step); box.value = v; box.modified(v) } }
             }
-            Text { Layout.fillWidth: true; text: value; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; font.weight: Font.DemiBold }
+            TextInput {
+                id: numInp
+                Layout.fillWidth: true; Layout.fillHeight: true
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold
+                selectByMouse: true; clip: true
+                text: String(box.value)
+                validator: IntValidator { bottom: box.from; top: box.to }
+                onEditingFinished: {
+                    var clean = text.replace(/[^0-9\-]/g, "")
+                    var parsed = parseInt(clean, 10)
+                    if (isFinite(parsed)) {
+                        var clamped = Math.max(box.from, Math.min(box.to, parsed))
+                        if (clamped !== box.value) {
+                            box.value = clamped
+                            box.modified(clamped)
+                        }
+                    }
+                    text = String(box.value)
+                }
+                Keys.onReturnPressed: focus = false
+                Keys.onEnterPressed: focus = false
+            }
             Rectangle {
-                width: 26; height: 26; radius: 7; color: plusMa.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                Layout.preferredWidth: 26; Layout.fillHeight: true; color: "transparent"
                 Text { anchors.centerIn: parent; text: "+"; color: "#cbd5e1"; font.pixelSize: 13; font.weight: Font.Bold }
-                MouseArea { id: plusMa; anchors.fill: parent; hoverEnabled: true; onClicked: modified(Math.min(to, value + step)) }
+                MouseArea { anchors.fill: parent; onClicked: { var v = Math.min(box.to, box.value + box.step); box.value = v; box.modified(v) } }
             }
         }
     }
@@ -254,6 +277,22 @@ Window {
                     SectionCard {
                         Text { text: dlg.tr("Behavior & Position", "Поведение и расположение"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
                         ToggleRow { titleText: dlg.tr("Over fullscreen windows", "Поверх полноэкранных окон"); subText: dlg.tr("Render island above fullscreen games", "Отображать островок поверх игр в фуллскрине"); checked: settingsObj.overFullscreen; onToggled: (v) => settingsObj.overFullscreen = v }
+                                                SegmentedRow {
+                            labelText: dlg.tr("Animations", "Анимации")
+                            items: [dlg.tr("Off", "Без анимации"), dlg.tr("On", "С анимацией"), dlg.tr("Custom", "Кастом")]
+                            currentIndex: settingsObj ? settingsObj.animMode : 1
+                            onActivated: (i) => { if (settingsObj) settingsObj.animMode = i }
+                        }
+                        RowLayout {
+                            visible: settingsObj && settingsObj.animMode === 2
+                            Layout.fillWidth: true; spacing: 8
+                            Text { text: dlg.tr("Animation speed (0.1x)", "Скорость анимации (0.1x)"); color: "#cbd5e1"; font.pixelSize: 11; Layout.fillWidth: true }
+                            NumBox {
+                                from: 3; to: 30; step: 1
+                                value: settingsObj ? (settingsObj.animCustomSpeed || 12) : 12
+                                onModified: (v) => { if (settingsObj) settingsObj.animCustomSpeed = v }
+                            }
+                        }
                         SegmentedRow { labelText: dlg.tr("Top alignment", "Позиция сверху"); items: [dlg.tr("Left", "Слева"), dlg.tr("Center", "Центр"), dlg.tr("Right", "Справа")]; currentIndex: settingsObj ? settingsObj.alignMode : 1; onActivated: (i) => settingsObj.alignMode = i }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 8
@@ -269,12 +308,12 @@ Window {
                                 color: gmBtnMa.containsMouse ? Qt.lighter(settingsObj ? settingsObj.accentColor : "#38bdf8", 1.12) : "#1d2230"
                                 border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
                                 scale: gmBtnMa.pressed ? 0.90 : (gmBtnMa.containsMouse ? 1.05 : 1.0)
-                                Behavior on color { ColorAnimation { duration: 150 } }
-                                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                                Behavior on color { ColorAnimation { duration: Math.round(150 * dlg.animScale) } }
+                                Behavior on scale { NumberAnimation { duration: Math.round(150 * dlg.animScale); easing.type: Easing.OutBack } }
                                 Canvas {
                                     anchors.centerIn: parent; width: 16; height: 16
                                     rotation: gameMarginPopup.visible ? 90 : 0
-                                    Behavior on rotation { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                                    Behavior on rotation { NumberAnimation { duration: Math.round(260 * dlg.animScale); easing.type: Easing.OutCubic } }
                                     onPaint: {
                                         var ctx = getContext("2d");
                                         ctx.reset();
@@ -306,6 +345,48 @@ Window {
                             subText: dlg.tr("Disables auto-alignment & per-game offsets; drag island & click Apply", "Отключает автовыравнивание и отступы игр; перетащите и нажмите «Применить»")
                             checked: settingsObj ? settingsObj.manualDragEnabled : false
                             onToggled: (v) => settingsObj.manualDragEnabled = v
+                        }
+                    }
+                    SectionCard {
+                        Text { text: dlg.tr("Visual Effects", "Визуальные эффекты"); color: "#8892a6"; font.pixelSize: 11; font.weight: Font.Bold }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 8
+                            Text { text: dlg.tr("UI particles", "Эффекты интерфейса"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                            Row {
+                                spacing: 2
+                                Repeater {
+                                    model: [
+                                        { id: "none", label: dlg.tr("Off", "Выкл") },
+                                        { id: "snow", label: dlg.tr("Snow", "Снег") }
+                                    ]
+                                    Rectangle {
+                                        height: 26; radius: 7; width: fxLbl.implicitWidth + 14
+                                        color: (settingsObj && settingsObj.uiEffect === modelData.id) ? settingsObj.accentColor : "#1d2230"
+                                        border.color: Qt.rgba(1, 1, 1, 0.10); border.width: 1
+                                        Text { id: fxLbl; anchors.centerIn: parent; text: modelData.label; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                        MouseArea { anchors.fill: parent; onClicked: if (settingsObj) settingsObj.uiEffect = modelData.id }
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                visible: settingsObj && settingsObj.uiEffect !== "none"
+                                width: 28; height: 28; radius: 8
+                                color: fxBtnMa.containsMouse ? Qt.lighter(settingsObj ? settingsObj.accentColor : "#38bdf8", 1.12) : "#1d2230"
+                                border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                Canvas {
+                                    anchors.centerIn: parent; width: 16; height: 16
+                                    rotation: fxPopup.visible ? 90 : 0
+                                    Behavior on rotation { NumberAnimation { duration: Math.round(260 * dlg.animScale); easing.type: Easing.OutCubic } }
+                                    onPaint: {
+                                        var ctx = getContext("2d"); ctx.reset(); ctx.translate(8, 8); ctx.fillStyle = "#ffffff"
+                                        for (var i = 0; i < 8; i++) { ctx.save(); ctx.rotate(i * Math.PI / 4); ctx.fillRect(-1.3, -7, 2.6, 3); ctx.restore() }
+                                        ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill()
+                                        ctx.globalCompositeOperation = "destination-out"
+                                        ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill()
+                                    }
+                                }
+                                MouseArea { id: fxBtnMa; anchors.fill: parent; hoverEnabled: true; onClicked: fxPopup.open() }
+                            }
                         }
                     }
                     SectionCard {
@@ -591,20 +672,20 @@ Window {
 
             enter: Transition {
                 ParallelAnimation {
-                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
-                    NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: 260; easing.type: Easing.OutBack }
+                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Math.round(220 * dlg.animScale); easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: Math.round(260 * dlg.animScale); easing.type: Easing.OutBack }
                 }
             }
             exit: Transition {
                 ParallelAnimation {
-                    NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 160; easing.type: Easing.InCubic }
-                    NumberAnimation { property: "scale"; from: 1.0; to: 0.92; duration: 160; easing.type: Easing.InCubic }
+                    NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Math.round(160 * dlg.animScale); easing.type: Easing.InCubic }
+                    NumberAnimation { property: "scale"; from: 1.0; to: 0.92; duration: Math.round(160 * dlg.animScale); easing.type: Easing.InCubic }
                 }
             }
 
             QQC2.Overlay.modal: Rectangle {
                 color: Qt.rgba(0, 0, 0, 0.55)
-                Behavior on opacity { NumberAnimation { duration: 200 } }
+                Behavior on opacity { NumberAnimation { duration: Math.round(200 * dlg.animScale) } }
             }
 
             background: Rectangle {
@@ -621,8 +702,8 @@ Window {
                         width: 24; height: 24; radius: 7
                         color: gClsMa.containsMouse ? Qt.rgba(1,1,1,0.14) : "transparent"
                         scale: gClsMa.pressed ? 0.9 : 1.0
-                        Behavior on color { ColorAnimation { duration: 140 } }
-                        Behavior on scale { NumberAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: Math.round(140 * dlg.animScale) } }
+                        Behavior on scale { NumberAnimation { duration: Math.round(120 * dlg.animScale) } }
                         Item {
                             anchors.centerIn: parent; width: 10; height: 10
                             Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
@@ -639,8 +720,8 @@ Window {
                         Layout.preferredWidth: 28; Layout.preferredHeight: 28; radius: 8
                         color: addRuleMa.containsMouse ? Qt.lighter(settingsObj ? settingsObj.accentColor : "#38bdf8", 1.12) : (settingsObj ? settingsObj.accentColor : "#38bdf8")
                         scale: addRuleMa.pressed ? 0.88 : (addRuleMa.containsMouse ? 1.06 : 1.0)
-                        Behavior on color { ColorAnimation { duration: 140 } }
-                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                        Behavior on color { ColorAnimation { duration: Math.round(140 * dlg.animScale) } }
+                        Behavior on scale { NumberAnimation { duration: Math.round(140 * dlg.animScale); easing.type: Easing.OutBack } }
                         Text { anchors.centerIn: parent; text: "+"; color: "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold }
                         MouseArea {
                             id: addRuleMa; anchors.fill: parent; hoverEnabled: true
@@ -686,7 +767,7 @@ Window {
                                 width: rulesCol.width; height: 32; radius: 8
                                 color: delRMa.containsMouse ? "#242b3d" : "#1d2230"
                                 border.color: delRMa.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.08); border.width: 1
-                                Behavior on color { ColorAnimation { duration: 140 } }
+                                Behavior on color { ColorAnimation { duration: Math.round(140 * dlg.animScale) } }
 
                                 RowLayout {
                                     anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 6; spacing: 8
@@ -697,8 +778,8 @@ Window {
                                         Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 6
                                         color: delRMa.containsMouse ? "#ef4444" : "transparent"
                                         scale: delRMa.pressed ? 0.85 : 1.0
-                                        Behavior on color { ColorAnimation { duration: 140 } }
-                                        Behavior on scale { NumberAnimation { duration: 120 } }
+                                        Behavior on color { ColorAnimation { duration: Math.round(140 * dlg.animScale) } }
+                                        Behavior on scale { NumberAnimation { duration: Math.round(120 * dlg.animScale) } }
                                         Item {
                                             anchors.centerIn: parent; width: 10; height: 10
                                             Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
@@ -729,14 +810,14 @@ Window {
 
             enter: Transition {
                 ParallelAnimation {
-                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 220; easing.type: Easing.OutCubic }
-                    NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: 260; easing.type: Easing.OutBack }
+                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Math.round(220 * dlg.animScale); easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: Math.round(260 * dlg.animScale); easing.type: Easing.OutBack }
                 }
             }
             exit: Transition {
                 ParallelAnimation {
-                    NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 160; easing.type: Easing.InCubic }
-                    NumberAnimation { property: "scale"; from: 1.0; to: 0.92; duration: 160; easing.type: Easing.InCubic }
+                    NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Math.round(160 * dlg.animScale); easing.type: Easing.InCubic }
+                    NumberAnimation { property: "scale"; from: 1.0; to: 0.92; duration: Math.round(160 * dlg.animScale); easing.type: Easing.InCubic }
                 }
             }
 
@@ -778,6 +859,54 @@ Window {
                     NumBox { from: 14; to: 42; value: settingsObj ? settingsObj.cavaIslandHeight : 22; onModified: (v) => settingsObj.cavaIslandHeight = v }
                 }
 
+                Item { Layout.fillHeight: true }
+            }
+        }
+
+        QQC2.Popup {
+            id: fxPopup
+            anchors.centerIn: parent
+            width: 330; height: 205
+            modal: true; focus: true
+            enter: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Math.round(220 * dlg.animScale); easing.type: Easing.OutCubic }
+                    NumberAnimation { property: "scale"; from: 0.88; to: 1.0; duration: Math.round(260 * dlg.animScale); easing.type: Easing.OutBack }
+                }
+            }
+            exit: Transition {
+                ParallelAnimation {
+                    NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Math.round(160 * dlg.animScale); easing.type: Easing.InCubic }
+                    NumberAnimation { property: "scale"; from: 1.0; to: 0.92; duration: Math.round(160 * dlg.animScale); easing.type: Easing.InCubic }
+                }
+            }
+            QQC2.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+            background: Rectangle { radius: 15; color: "#151923"; border.color: Qt.rgba(1, 1, 1, 0.15); border.width: 1 }
+            contentItem: ColumnLayout {
+                spacing: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: dlg.tr("Particle Effect Settings", "Настройки частиц"); color: "#ffffff"; font.pixelSize: 13; font.weight: Font.Bold; Layout.fillWidth: true }
+                    Rectangle {
+                        width: 24; height: 24; radius: 7; color: fxClsMa.containsMouse ? Qt.rgba(1,1,1,0.14) : "transparent"
+                        Item {
+                            anchors.centerIn: parent; width: 10; height: 10
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: -45 }
+                        }
+                        MouseArea { id: fxClsMa; anchors.fill: parent; hoverEnabled: true; onClicked: fxPopup.close() }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: dlg.tr("Particle count", "Количество частиц"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                    NumBox { from: 8; to: 60; step: 4; value: settingsObj ? settingsObj.uiEffectCount : 24; onModified: (v) => settingsObj.uiEffectCount = v }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { text: dlg.tr("Fall speed", "Скорость падения"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                    NumBox { from: 1; to: 10; step: 1; value: settingsObj ? settingsObj.uiEffectSpeed : 4; onModified: (v) => settingsObj.uiEffectSpeed = v }
+                }
                 Item { Layout.fillHeight: true }
             }
         }

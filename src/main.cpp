@@ -1,3 +1,7 @@
+#include <QFontDatabase>
+#include <QDir>
+#include <QFont>
+#include <QSurfaceFormat>
 #include <QApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -9,8 +13,31 @@
 #include <QIcon>
 
 int main(int argc, char *argv[]) {
+    if (qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP")) qputenv("QSG_RENDER_LOOP", "threaded");
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QSurfaceFormat fmt;
+    fmt.setSamples(4);
+    QSurfaceFormat::setDefaultFormat(fmt);
     QApplication app(argc, argv);
+
+    const QString appDir = QCoreApplication::applicationDirPath();
+    QDir fontDir(appDir + QStringLiteral("/share/fonts"));
+    QString loadedFamily;
+    if (fontDir.exists()) {
+        for (const QString &fn : fontDir.entryList({QStringLiteral("*.ttf"), QStringLiteral("*.otf")}, QDir::Files)) {
+            int id = QFontDatabase::addApplicationFont(fontDir.filePath(fn));
+            if (id >= 0 && loadedFamily.isEmpty()) {
+                const QStringList fams = QFontDatabase::applicationFontFamilies(id);
+                if (!fams.isEmpty()) loadedFamily = fams.first();
+            }
+        }
+    }
+    QFont baseFont = app.font();
+    baseFont.setFamily(QStringLiteral("Noto Sans"));
+    baseFont.setStyleStrategy(QFont::PreferAntialias);
+    baseFont.setHintingPreference(QFont::PreferVerticalHinting);
+    app.setFont(baseFont);
+
     app.setOrganizationName(QStringLiteral("kotsy"));
     app.setApplicationName(QStringLiteral("kotsy-wi"));
     app.setQuitOnLastWindowClosed(false);

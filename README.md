@@ -7,7 +7,8 @@ Dynamic Island & customizable crosshair overlay for **osu!wave**, **osu!**, and 
 * **Music & Game Sync:** MPRIS controls for `osu!wave` plus live map detection, cover art, and auto-pausing timer for `osu!stable` (native/Wine/Winello/Lutris) and `osu!lazer`.
 * **Visualizer & Stickers:** Real-time `cava` spectrum (`bars`, `capsules`, `wave`), optional detached mini-player Cava pill, and custom pill stickers (`PNG`, `JPG`, `WEBP`, `SVG`, `GIF`).
 * **Crosshair Overlay:** Optional click-through center crosshair with presets, custom geometry/color, global hotkey toggle (`Alt+Shift+Return`), process auto-activation, and auto-hide on right mouse button hold.
-* **PC Usage:** Settings persist in `~/.config/kotsy-wi/config.json` across updates, with instant `EN` / `RU` switching and `~150-190 MB` RAM / `~1.25-1.8%` CPU usage. Widget dont feels issues when loaded in zram.
+* **Keystrokes overlay:** Optional click-through Keystrokes overlay, idk?.
+* **PC Usage:** Settings persist in `~/.config/kotsy-wi/config.json` across updates, with instant `EN` / `RU` switching and `~90–130 MB` RAM / `~1.4–1.9%` CPU usage if ALL enabled.
 
 ## Quick Run (Prebuilt Releases)
 Qt6, Kirigami, LayerShellQt, and Noto Sans / DejaVu Sans fonts are bundled inside both release packages. Only `cava` is required on the host system (`sudo pacman -S cava`, `sudo dnf install cava`, `sudo zypper install cava`, or `sudo apt install cava`).

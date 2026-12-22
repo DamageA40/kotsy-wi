@@ -80,12 +80,54 @@ Window {
         property int cavaIslandGap: 6
         property int cavaIslandHeight: 22
 
+        
+        property int animMode: 1
+        property int animCustomSpeed: 12
+        property string uiEffect: "none"
+        property string savedThemesJson: "[]"
+        property int uiEffectCount: 24
+        property int uiEffectSpeed: 4
+
+        property bool keysSupport: false
+        property int keysStyle: 0
+        property bool keysShowLatency: true
+        property bool keysAlwaysActive: false
+        property string keysProcessList: ""
+        property string keysBindingsJson: '[{"key":"Z","label":"Z"},{"key":"M","label":"M"},{"key":"D","label":"D"},{"key":",","label":","}]'
+        property bool keysCountEnabled: true
+        property int keysDetachedRight: 18
+        property int keysDetachedBottom: 56
+
         property bool manualDragEnabled: false
         property bool manualDragEditing: false
         property int manualDragX: -1
         property int manualDragY: -1
 
         property bool _loaded: false
+
+        function sanitizeConfig() {
+            miniWidth = Math.max(120, Math.min(800, Number(miniWidth) || 240))
+            miniHeight = Math.max(24, Math.min(120, Number(miniHeight) || 36))
+            fullWidth = Math.max(240, Math.min(1000, Number(fullWidth) || 420))
+            fullHeight = Math.max(110, Math.min(600, Number(fullHeight) || 156))
+            topMargin = Math.max(0, Math.min(400, Number(topMargin) || 0))
+            panelOffset = Math.max(0, Math.min(400, Number(panelOffset) || 0))
+            alignMode = (alignMode === 0 || alignMode === 1 || alignMode === 2) ? alignMode : 1
+            animMode = (animMode === 0 || animMode === 1 || animMode === 2) ? animMode : 1
+            animCustomSpeed = Math.max(3, Math.min(30, Number(animCustomSpeed) || 10))
+            uiEffect = (uiEffect === "snow") ? "snow" : "none"
+            uiEffectCount = Math.max(4, Math.min(80, Number(uiEffectCount) || 24))
+            uiEffectSpeed = Math.max(1, Math.min(10, Number(uiEffectSpeed) || 4))
+            cavaIslandPos = (cavaIslandPos === "left" || cavaIslandPos === "right" || cavaIslandPos === "bottom") ? cavaIslandPos : "bottom"
+            cavaIslandGap = Math.max(0, Math.min(60, Number(cavaIslandGap) || 6))
+            cavaIslandHeight = Math.max(12, Math.min(60, Number(cavaIslandHeight) || 22))
+            if (!/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(String(accentColor))) accentColor = "#38bdf8"
+            if (manualDragEnabled && Screen.width > 0 && Screen.height > 0) {
+                if (manualDragX >= 0) manualDragX = Math.max(0, Math.min(Screen.width - 80, manualDragX))
+                if (manualDragY >= 0) manualDragY = Math.max(0, Math.min(Screen.height - 30, manualDragY))
+            }
+        }
+
         function loadFromDisk() {
             try {
                 var raw = OsuWaveEngine.loadConfigJson()
@@ -96,6 +138,7 @@ Window {
                     }
                 }
             } catch (e) {}
+            sanitizeConfig()
             _loaded = true
             if (manualDragEnabled && manualDragX < 0) manualDragEditing = true
         }
@@ -107,12 +150,98 @@ Window {
                 var v = cfg[k]
                 if (typeof v === "boolean" || typeof v === "number" || typeof v === "string") {
                     out[k] = v
+                } else if (k === "accentColor" && v !== undefined && v !== null) {
+                    out[k] = String(v)
                 }
             }
             OsuWaveEngine.saveConfigJson(JSON.stringify(out, null, 2))
         }
 
     }
+    Connections {
+        target: cfg
+        function onAccentColorChanged() { cfg.saveToDisk() }
+        function onLangChanged() { cfg.saveToDisk() }
+        function onCrosshairHideOnRmbChanged() { cfg.saveToDisk() }
+        function onCrosshairSupportChanged() { cfg.saveToDisk() }
+        function onCrosshairEnabledChanged() { cfg.saveToDisk() }
+        function onCrosshairAutoByProcChanged() { cfg.saveToDisk() }
+        function onCrosshairProcsChanged() { cfg.saveToDisk() }
+        function onGameMarginsJsonChanged() { cfg.saveToDisk() }
+        function onCrosshairHotkeyChanged() { cfg.saveToDisk() }
+        function onCrosshairColorChanged() { cfg.saveToDisk() }
+        function onCrosshairAlphaChanged() { cfg.saveToDisk() }
+        function onCrosshairLengthChanged() { cfg.saveToDisk() }
+        function onCrosshairThicknessChanged() { cfg.saveToDisk() }
+        function onCrosshairGapChanged() { cfg.saveToDisk() }
+        function onCrosshairDotSizeChanged() { cfg.saveToDisk() }
+        function onCrosshairOutlineChanged() { cfg.saveToDisk() }
+        function onCrosshairTStyleChanged() { cfg.saveToDisk() }
+        function onOverFullscreenChanged() { cfg.saveToDisk() }
+        function onAlignModeChanged() { cfg.saveToDisk() }
+        function onTopMarginChanged() { cfg.saveToDisk() }
+        function onPanelOffsetChanged() { cfg.saveToDisk() }
+        function onMiniWidthChanged() { cfg.saveToDisk() }
+        function onMiniHeightChanged() { cfg.saveToDisk() }
+        function onMiniRadiusChanged() { cfg.saveToDisk() }
+        function onFullWidthChanged() { cfg.saveToDisk() }
+        function onFullHeightChanged() { cfg.saveToDisk() }
+        function onCoverDimChanged() { cfg.saveToDisk() }
+        function onCtrlBarOpacityChanged() { cfg.saveToDisk() }
+        function onShowMiniControlsChanged() { cfg.saveToDisk() }
+        function onMiniStickerUrlChanged() { cfg.saveToDisk() }
+        function onMiniStickerPosChanged() { cfg.saveToDisk() }
+        function onMiniStickerSizeChanged() { cfg.saveToDisk() }
+        function onMiniStickerFitChanged() { cfg.saveToDisk() }
+        function onMiniStickerZoomChanged() { cfg.saveToDisk() }
+        function onMiniStickerRadiusChanged() { cfg.saveToDisk() }
+        function onMiniStickerOffsetXChanged() { cfg.saveToDisk() }
+        function onMiniStickerOffsetYChanged() { cfg.saveToDisk() }
+        function onShowTimeLabelsChanged() { cfg.saveToDisk() }
+        function onIdleBgModeChanged() { cfg.saveToDisk() }
+        function onIdleBgImageChanged() { cfg.saveToDisk() }
+        function onIdleBgFillModeChanged() { cfg.saveToDisk() }
+        function onIdleBgPosYChanged() { cfg.saveToDisk() }
+        function onIdleTitleTextChanged() { cfg.saveToDisk() }
+        function onIdleSubTextChanged() { cfg.saveToDisk() }
+        function onCavaEnabledChanged() { cfg.saveToDisk() }
+        function onMiniCavaEnabledChanged() { cfg.saveToDisk() }
+        function onMiniCavaPosChanged() { cfg.saveToDisk() }
+        function onCavaRenderModeChanged() { cfg.saveToDisk() }
+        function onCavaColorModeChanged() { cfg.saveToDisk() }
+        function onCavaBarsChanged() { cfg.saveToDisk() }
+        function onCavaOpacityChanged() { cfg.saveToDisk() }
+        function onCavaFpsChanged() { cfg.saveToDisk() }
+        function onCavaSensitivityChanged() { cfg.saveToDisk() }
+        function onCavaMonstercatChanged() { cfg.saveToDisk() }
+        function onCavaNoiseReductionChanged() { cfg.saveToDisk() }
+        function onDetectOsuClientChanged() { cfg.saveToDisk() }
+        function onShowOsuMapSyncChanged() { cfg.saveToDisk() }
+        function onAutoPauseOnOsuChanged() { cfg.saveToDisk() }
+        function onCavaIslandEnabledChanged() { cfg.saveToDisk() }
+        function onCavaIslandPosChanged() { cfg.saveToDisk() }
+        function onCavaIslandGapChanged() { cfg.saveToDisk() }
+        function onCavaIslandHeightChanged() { cfg.saveToDisk() }
+        function onAnimModeChanged() { cfg.saveToDisk() }
+        function onAnimCustomSpeedChanged() { cfg.saveToDisk() }
+        function onUiEffectChanged() { cfg.saveToDisk() }
+        function onSavedThemesJsonChanged() { cfg.saveToDisk() }
+        function onUiEffectCountChanged() { cfg.saveToDisk() }
+        function onUiEffectSpeedChanged() { cfg.saveToDisk() }
+        function onKeysSupportChanged() { cfg.saveToDisk() }
+        function onKeysStyleChanged() { cfg.saveToDisk() }
+        function onKeysShowLatencyChanged() { cfg.saveToDisk() }
+        function onKeysAlwaysActiveChanged() { cfg.saveToDisk() }
+        function onKeysProcessListChanged() { cfg.saveToDisk() }
+        function onKeysBindingsJsonChanged() { cfg.saveToDisk() }
+        function onKeysCountEnabledChanged() { cfg.saveToDisk() }
+        function onKeysDetachedRightChanged() { cfg.saveToDisk() }
+        function onKeysDetachedBottomChanged() { cfg.saveToDisk() }
+        function onManualDragEnabledChanged() { cfg.saveToDisk() }
+        function onManualDragXChanged() { cfg.saveToDisk() }
+        function onManualDragYChanged() { cfg.saveToDisk() }
+    }
+    Component.onDestruction: cfg.saveToDisk()
     Timer { id: saveDebounce; interval: 250; onTriggered: cfg.saveToDisk() }
 
     readonly property bool isRu: cfg.lang === "ru"
@@ -132,9 +261,16 @@ Window {
     readonly property double curPosSec: useOsuMap ? OsuWaveEngine.osuPosSec : OsuWaveEngine.positionSec
     readonly property double curLenSec: useOsuMap ? OsuWaveEngine.osuLenSec : OsuWaveEngine.lengthSec
     property real progress: curLenSec > 0 ? Math.min(1.0, Math.max(0.0, curPosSec / curLenSec)) : 0.0
-    Behavior on progress { NumberAnimation { duration: 460; easing.type: Easing.Linear } }
+    Behavior on progress { NumberAnimation { duration: Math.round(460 * root.animScale); easing.type: Easing.Linear } }
 
-        readonly property int baseWindowW: Math.max(cfg.fullWidth, cfg.miniWidth) + (cfg.cavaIslandEnabled && (cfg.cavaIslandPos === "left" || cfg.cavaIslandPos === "right") ? (cfg.miniWidth + cfg.cavaIslandGap + 24) : 24)
+            readonly property var liveKeysList: OsuWaveEngine.keysState
+    onLiveKeysListChanged: { root.syncLayerShell(); root.updateMask() }
+    readonly property bool keysOnLeft: cfg.manualDragEnabled ? (root.dragExpandDir === 2) : (cfg.alignMode === 2)
+    readonly property bool keysActiveRaw: cfg.keysSupport && (cfg.keysAlwaysActive || OsuWaveEngine.keysAutoActive) && liveKeysList.length > 0
+    readonly property bool keysStyle0Visible: keysActiveRaw && !root.expanded
+    readonly property int keysStyle0TileW: liveKeysList.length > 7 ? 28 : 30
+    readonly property int keysStyle0W: keysStyle0Visible ? (liveKeysList.length * keysStyle0TileW + Math.max(0, liveKeysList.length - 1) * 4 + 22) : 0
+    readonly property int baseWindowW: Math.max(cfg.fullWidth, cfg.miniWidth) + root.keysStyle0W + (cfg.cavaIslandEnabled && (cfg.cavaIslandPos === "left" || cfg.cavaIslandPos === "right") ? (cfg.miniWidth + cfg.cavaIslandGap + 24) : 24)
     readonly property int dragExpandDir: (cfg.manualDragX < Screen.width * 0.33) ? 0 : ((cfg.manualDragX + cfg.miniWidth > Screen.width * 0.67) ? 2 : 1)
     readonly property int customWinLeft: {
         var miniW = cfg.miniWidth + (cfg.miniStickerUrl !== "" && cfg.miniStickerPos !== "top" ? cfg.miniStickerSize + 6 : 0)
@@ -143,14 +279,15 @@ Window {
         else if (dragExpandDir === 1) targetLeft = (cfg.manualDragX + Math.round(miniW / 2)) - Math.round(baseWindowW / 2)
         return Math.max(0, Math.min(Screen.width - root.baseWindowW, Math.round(targetLeft)))
     }
+    readonly property real animScale: cfg.animMode === 0 ? 0.0 : (cfg.animMode === 2 ? (10.0 / Math.max(2, cfg.animCustomSpeed)) : 1.0)
     readonly property int targetW: expanded ? cfg.fullWidth : (cfg.miniWidth + (cfg.miniStickerUrl !== "" && cfg.miniStickerPos !== "top" ? cfg.miniStickerSize + 6 : 0))
     readonly property int targetH: expanded ? ((isOsuActive && !useOsuMap && !hasActiveMedia) ? 118 : cfg.fullHeight) : cfg.miniHeight
-    width: (cfg.manualDragEnabled && cfg.manualDragEditing) ? Screen.width : (Math.max(cfg.fullWidth, cfg.miniWidth) + (cfg.cavaIslandEnabled && (cfg.cavaIslandPos === "left" || cfg.cavaIslandPos === "right") ? (cfg.miniWidth + cfg.cavaIslandGap + 24) : 24))
-    height: (cfg.manualDragEnabled && cfg.manualDragEditing) ? Screen.height : (Math.max(cfg.fullHeight, cfg.miniHeight) + Math.round(root.gameShiftY) + (cfg.crosshairSupport ? 375 : 335))
+    width: (cfg.manualDragEnabled && cfg.manualDragEditing) ? Screen.width : root.baseWindowW
+    height: (cfg.manualDragEnabled && cfg.manualDragEditing) ? Screen.height : (Math.max(cfg.fullHeight, cfg.miniHeight) + Math.round(root.gameShiftY) + (cfg.crosshairSupport ? 375 : 335) + (cfg.keysSupport ? 72 : 36))
 
     readonly property real targetGameShiftY: (!cfg.manualDragEnabled && OsuWaveEngine.activeGameTopMargin >= 0) ? Math.max(0, OsuWaveEngine.activeGameTopMargin - (cfg.topMargin + cfg.panelOffset)) : 0
     property real gameShiftY: targetGameShiftY
-    Behavior on gameShiftY { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+    Behavior on gameShiftY { NumberAnimation { duration: Math.round(420 * root.animScale); easing.type: Easing.OutCubic } }
     onGameShiftYChanged: updateMask()
 
     function syncLayerShell() {
@@ -177,7 +314,13 @@ Window {
             minY = Math.max(0, minY - 48)
             maxX = Math.min(root.width, maxX + 48)
             maxY = Math.min(root.height, maxY + 48)
-        } else if (cavaDetachedPill.visible && cavaDetachedPill.opacity > 0.05) {
+        } else if (attachedKeysPill.visible) {
+            minX = Math.min(minX, Math.round(attachedKeysPill.x))
+            minY = Math.min(minY, Math.round(attachedKeysPill.y))
+            maxX = Math.max(maxX, Math.round(attachedKeysPill.x + attachedKeysPill.width))
+            maxY = Math.max(maxY, Math.round(attachedKeysPill.y + attachedKeysPill.height))
+        }
+        if (cavaDetachedPill.visible && cavaDetachedPill.opacity > 0.05) {
             minX = Math.min(minX, Math.round(cavaDetachedPill.x))
             minY = Math.min(minY, Math.round(cavaDetachedPill.y))
             maxX = Math.max(maxX, Math.round(cavaDetachedPill.x + cavaDetachedPill.width))
@@ -200,18 +343,18 @@ Window {
     SequentialAnimation {
         id: floatTransitionAnim
         ParallelAnimation {
-            NumberAnimation { target: root; property: "layerShiftY"; to: -14; duration: 130; easing.type: Easing.InCubic }
-            NumberAnimation { target: root; property: "layerScale"; to: 0.94; duration: 130; easing.type: Easing.InCubic }
+            NumberAnimation { target: root; property: "layerShiftY"; to: -14; duration: Math.round(130 * root.animScale); easing.type: Easing.InCubic }
+            NumberAnimation { target: root; property: "layerScale"; to: 0.94; duration: Math.round(130 * root.animScale); easing.type: Easing.InCubic }
         }
         ScriptAction { script: root.syncLayerShell() }
         ParallelAnimation {
-            NumberAnimation { target: root; property: "layerShiftY"; to: 0; duration: 260; easing.type: Easing.OutBack }
-            NumberAnimation { target: root; property: "layerScale"; to: 1.0; duration: 260; easing.type: Easing.OutBack }
+            NumberAnimation { target: root; property: "layerShiftY"; to: 0; duration: Math.round(260 * root.animScale); easing.type: Easing.OutBack }
+            NumberAnimation { target: root; property: "layerScale"; to: 1.0; duration: Math.round(260 * root.animScale); easing.type: Easing.OutBack }
         }
     }
 
     Component.onCompleted: { cfg.loadFromDisk(); OsuWaveEngine.lang = cfg.lang; OsuWaveEngine.crosshairFeatureEnabled = cfg.crosshairSupport; OsuWaveEngine.crosshairProcessList = cfg.crosshairProcs; OsuWaveEngine.crosshairHotkey = cfg.crosshairHotkey
-            OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson; syncLayerShell(); syncEngine() }
+            OsuWaveEngine.gameMarginsJson = cfg.gameMarginsJson; OsuWaveEngine.keysFeatureEnabled = cfg.keysSupport; OsuWaveEngine.keysAlwaysActive = cfg.keysAlwaysActive; OsuWaveEngine.keysProcessList = cfg.keysProcessList; OsuWaveEngine.keysBindingsJson = cfg.keysBindingsJson; OsuWaveEngine.keysCountEnabled = cfg.keysCountEnabled; syncLayerShell(); syncEngine() }
     onVisibleChanged: if (visible) syncLayerShell()
     onWidthChanged: syncLayerShell()
     onHeightChanged: syncLayerShell()
@@ -260,6 +403,21 @@ Window {
 
     Binding { target: OsuWaveEngine; property: "uiWindowsLoaded"; value: settingsLoader.active || crosshairLoader.active || systemLoader.active }
 
+    Binding { target: OsuWaveEngine; property: "keysFeatureEnabled"; value: cfg.keysSupport }
+    Binding { target: OsuWaveEngine; property: "keysAlwaysActive"; value: cfg.keysAlwaysActive }
+    Binding { target: OsuWaveEngine; property: "keysProcessList"; value: cfg.keysProcessList }
+    Binding { target: OsuWaveEngine; property: "keysBindingsJson"; value: cfg.keysBindingsJson }
+    Binding { target: OsuWaveEngine; property: "keysCountEnabled"; value: cfg.keysCountEnabled }
+
+
+
+    Loader {
+        id: keysWindowLoader
+        active: false
+        source: "KeysWindow.qml"
+        onLoaded: { item.settingsObj = cfg; item.openKeysSettings() }
+    }
+
     Loader {
         id: systemLoader
         active: false
@@ -294,7 +452,7 @@ Window {
         visible: cfg.manualDragEnabled && cfg.manualDragEditing
         property bool nearIsland: dragHoverArea.containsMouse || islandDragArea.drag.active
         opacity: nearIsland ? 1.0 : 0.18
-        Behavior on opacity { NumberAnimation { duration: 220 } }
+        Behavior on opacity { NumberAnimation { duration: Math.round(220 * root.animScale) } }
 
         Canvas {
             anchors.fill: parent
@@ -329,8 +487,8 @@ Window {
         visible: cfg.cavaIslandEnabled && cfg.miniCavaEnabled
         opacity: root.expanded ? 0.0 : 1.0
         scale: root.expanded ? 0.72 : 1.0
-        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Behavior on opacity { NumberAnimation { duration: Math.round(220 * root.animScale); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Math.round(260 * root.animScale); easing.type: Easing.OutBack } }
 
         width: pillW; height: pillH; radius: pillH / 2
         color: "#0b0e14"
@@ -345,8 +503,8 @@ Window {
            : (cfg.cavaIslandPos === "bottom" ? (islandBox.y + islandBox.height + cfg.cavaIslandGap)
               : (islandBox.y + (islandBox.height - height) / 2))
 
-        Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-        Behavior on y { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        Behavior on x { NumberAnimation { duration: Math.round(280 * root.animScale); easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: Math.round(280 * root.animScale); easing.type: Easing.OutCubic } }
         onXChanged: root.updateMask()
         onYChanged: root.updateMask()
 
@@ -365,28 +523,171 @@ Window {
         }
     }
 
+
+    Rectangle {
+        id: attachedKeysPill
+        antialiasing: true
+        layer.enabled: true
+        layer.samples: 4
+        visible: root.keysActiveRaw && (opacity > 0.02)
+        opacity: root.expanded ? 0.0 : 1.0
+        scale: root.expanded ? 0.82 : 1.0
+        Behavior on opacity { NumberAnimation { duration: Math.round(180 * root.animScale); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Math.round(220 * root.animScale); easing.type: Easing.OutCubic } }
+
+        readonly property int targetPillW: Math.max(10, root.liveKeysList.length * root.keysStyle0TileW + Math.max(0, root.liveKeysList.length - 1) * 4 + 10)
+        width: targetPillW
+        height: Math.max(34, Math.min(46, cfg.miniHeight + 4))
+        radius: 13
+
+        x: root.keysOnLeft
+           ? (root.expanded ? Math.round(islandBox.x + 8) : Math.round(islandBox.x - width - 6))
+           : (root.expanded ? Math.round(islandBox.x + islandBox.width - width - 8) : Math.round(islandBox.x + islandBox.width + 6))
+        y: Math.round(islandBox.y + (islandBox.height - height) / 2)
+        Behavior on x { NumberAnimation { duration: Math.round(240 * root.animScale); easing.type: Easing.OutCubic } }
+
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#151a28" }
+            GradientStop { position: 1.0; color: "#0b0e15" }
+        }
+        border.color: Qt.rgba(1, 1, 1, 0.16); border.width: 1
+
+        onXChanged: root.updateMask()
+        onYChanged: root.updateMask()
+        onWidthChanged: root.updateMask()
+        onOpacityChanged: root.updateMask()
+
+        Row {
+            anchors.centerIn: parent; spacing: 4
+            Repeater {
+                model: root.liveKeysList.length
+                delegate: Rectangle {
+                    required property int index
+                    readonly property var itemData: root.liveKeysList[index] || ({ label: "", pressed: false, count: 0 })
+                    width: root.keysStyle0TileW
+                    height: attachedKeysPill.height - 8
+                    radius: 8
+                    color: itemData.pressed ? Qt.alpha(cfg.accentColor, 0.26) : "#191f2e"
+                    border.color: itemData.pressed ? cfg.accentColor : Qt.rgba(1, 1, 1, 0.12)
+                    border.width: itemData.pressed ? 1.4 : 1
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 2
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width - 8; height: 2; radius: 1
+                        color: cfg.accentColor
+                        opacity: itemData.pressed ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: Math.round(70 * root.animScale) } }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        anchors.verticalCenterOffset: cfg.keysCountEnabled ? -4 : 0
+                        text: itemData.label
+                        color: itemData.pressed ? "#ffffff" : "#f1f5f9"
+                        font.pixelSize: root.keysStyle0TileW < 25 ? 9 : 10; font.weight: Font.Bold
+                    }
+                    Text {
+                        visible: cfg.keysCountEnabled
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 3
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: itemData.count
+                        color: itemData.pressed ? "#ffffff" : "#94a3b8"
+                        font.pixelSize: 7; font.weight: Font.Medium
+                    }
+                }
+            }
+        }
+    }
+
     Item {
         id: islandBox
         y: cfg.manualDragEnabled ? (cfg.manualDragEditing ? cfg.manualDragY : 4) : (4 + root.layerShiftY + root.gameShiftY)
         x: {
+            var kw = root.keysStyle0W
             if (!cfg.manualDragEnabled) {
-                return cfg.alignMode === 0 ? 4 : (cfg.alignMode === 2 ? Math.round(parent.width - width - 4) : Math.round((parent.width - width) / 2))
+                if (cfg.alignMode === 0) return 4
+                if (cfg.alignMode === 2) return Math.max(4 + kw, Math.round(parent.width - width - 4))
+                return Math.max(4, Math.round((parent.width - (width + kw)) / 2))
             }
             if (cfg.manualDragEditing) return cfg.manualDragX
             var miniW = cfg.miniWidth + (cfg.miniStickerUrl !== "" && cfg.miniStickerPos !== "top" ? cfg.miniStickerSize + 6 : 0)
             var relMiniX = cfg.manualDragX - root.customWinLeft
             var rawX = relMiniX
             if (root.dragExpandDir === 2) rawX = (relMiniX + miniW) - width
-            else if (root.dragExpandDir === 1) rawX = (relMiniX + Math.round(miniW / 2)) - Math.round(width / 2)
-            return Math.max(4, Math.min(parent.width - width - 4, Math.round(rawX)))
+            else if (root.dragExpandDir === 1) rawX = (relMiniX + Math.round(miniW / 2)) - Math.round((width + kw) / 2)
+            return Math.max(4 + (root.keysOnLeft ? kw : 0), Math.min(parent.width - width - (root.keysOnLeft ? 4 : kw + 4), Math.round(rawX)))
         }
         width: root.targetW; height: root.targetH; scale: root.layerScale; transformOrigin: Item.Top
         onXChanged: root.updateMask()
         onYChanged: root.updateMask()
         onWidthChanged: root.updateMask()
         onHeightChanged: root.updateMask()
-        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        Behavior on width { NumberAnimation { duration: Math.round(260 * root.animScale); easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: Math.round(260 * root.animScale); easing.type: Easing.OutCubic } }
+
+
+        Rectangle {
+            id: uiParticlesLayer
+            anchors.top: parent.top; anchors.bottom: parent.bottom
+            anchors.topMargin: 2; anchors.bottomMargin: 2
+            anchors.left: parent.left
+            anchors.leftMargin: (!root.expanded && cfg.miniStickerUrl !== "" && cfg.miniStickerPos === "left") ? (cfg.miniStickerSize + 8) : 2
+            anchors.right: parent.right
+            anchors.rightMargin: (!root.expanded && cfg.miniStickerUrl !== "" && cfg.miniStickerPos !== "left") ? (cfg.miniStickerSize + 8) : 2
+            radius: root.expanded ? 22 : Math.round(height / 2)
+            color: "transparent"
+            clip: true
+            z: 2
+            visible: cfg.uiEffect !== "none"
+
+            Repeater {
+                model: uiParticlesLayer.visible ? cfg.uiEffectCount : 0
+                Rectangle {
+                    property real nx: Math.random()
+                    property real ny: Math.random()
+                    property real sz: 2.2 + Math.random() * 2.0
+                    property real spdPx: (5.0 + Math.random() * 7.0) * Math.max(1, cfg.uiEffectSpeed) * 0.35
+                    property real driftPx: (Math.random() - 0.5) * 8.0
+                    property real phase: Math.random() * 6.28
+
+                    x: 6 + nx * Math.max(20, uiParticlesLayer.width - 14)
+                    y: 2 + ny * Math.max(12, uiParticlesLayer.height - 9)
+                    width: sz; height: sz
+                    radius: sz / 2
+                    antialiasing: true
+                    opacity: Math.max(0.0, Math.min(1.0, (1.0 - ny) / 0.22)) * 0.75
+                    color: "#eef6ff"
+                }
+            }
+
+            FrameAnimation {
+                running: uiParticlesLayer.visible
+                onTriggered: {
+                    var dt = Math.min(0.05, frameTime)
+                    var curH = Math.max(28, uiParticlesLayer.height)
+                    var curW = Math.max(120, uiParticlesLayer.width)
+                    for (var i = 0; i < uiParticlesLayer.children.length; ++i) {
+                        var c = uiParticlesLayer.children[i]
+                        if (c && c.spdPx !== undefined) {
+                            c.ny += (c.spdPx * dt) / curH
+                            c.phase += dt * 2.2
+                            c.nx += ((c.driftPx + Math.sin(c.phase) * 4.5) * dt) / curW
+                            if (c.nx < 0.0) c.nx += 1.0
+                            if (c.nx > 1.0) c.nx -= 1.0
+                            if (c.ny >= 1.0) {
+                                c.ny = 0.0
+                                c.nx = Math.random()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+
+
+
 
         MouseArea {
             id: dragHoverArea
@@ -451,7 +752,7 @@ Window {
 
         Kirigami.ShadowedRectangle {
             id: cardBg; anchors.fill: parent
-            radius: root.expanded ? 10 : cfg.miniRadius; Behavior on radius { NumberAnimation { duration: 240 } }
+            radius: root.expanded ? 10 : cfg.miniRadius; Behavior on radius { NumberAnimation { duration: Math.round(240 * root.animScale) } }
             color: cfg.idleBgColor; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.22)
 
             Item {
@@ -471,7 +772,7 @@ Window {
                     fillMode: Image.Stretch
                     sourceSize.width: 1280
                     opacity: root.dispArt !== "" ? 1.0 : 0.0
-                    Behavior on opacity { NumberAnimation { duration: 260 } }
+                    Behavior on opacity { NumberAnimation { duration: Math.round(260 * root.animScale) } }
                 }
                 }
             }
@@ -579,7 +880,7 @@ Window {
             RowLayout {
                 opacity: root.expanded ? 0.0 : 1.0
                 visible: opacity > 0.01
-                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+                Behavior on opacity { NumberAnimation { duration: Math.round(150 * root.animScale); easing.type: Easing.OutQuad } }
                 anchors.fill: parent
                 anchors.leftMargin: (cfg.miniStickerUrl !== "" && cfg.miniStickerPos === "left") ? 8 : 12
                 anchors.rightMargin: 8
@@ -713,7 +1014,7 @@ Window {
             Item {
                 visible: !root.expanded && cfg.miniStickerUrl !== "" && false
                 opacity: root.expanded ? 0.0 : 1.0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                Behavior on opacity { NumberAnimation { duration: Math.round(150 * root.animScale) } }
                 width: cfg.miniStickerSize + 4
                 height: cfg.miniStickerSize + 4
                 x: 14 + (cfg.miniStickerOffsetX * 0.5)
@@ -747,7 +1048,7 @@ Window {
             Item {
                 opacity: root.expanded ? 1.0 : 0.0
                 visible: opacity > 0.01
-                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
+                Behavior on opacity { NumberAnimation { duration: Math.round(180 * root.animScale); easing.type: Easing.OutQuad } }
                 anchors.fill: parent
 
                 Column {
@@ -829,11 +1130,11 @@ Window {
             }
 
             enter: Transition {
-                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 140; easing.type: Easing.OutQuad }
-                NumberAnimation { property: "y"; from: islandBox.height - 2; to: islandBox.height + 6; duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: Math.round(140 * root.animScale); easing.type: Easing.OutQuad }
+                NumberAnimation { property: "y"; from: islandBox.height - 2; to: islandBox.height + 6; duration: Math.round(160 * root.animScale); easing.type: Easing.OutCubic }
             }
             exit: Transition {
-                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: 90 }
+                NumberAnimation { property: "opacity"; from: 1.0; to: 0.0; duration: Math.round(90 * root.animScale) }
             }
 
             background: Rectangle {
@@ -873,12 +1174,12 @@ Window {
                         Rectangle {
                             width: 32; height: 18; radius: 9
                             color: cfg.crosshairSupport ? cfg.accentColor : "#23293a"
-                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Behavior on color { ColorAnimation { duration: Math.round(140 * root.animScale) } }
                             Rectangle {
                                 width: 14; height: 14; radius: 7; y: 2 + root.gameShiftY
                                 x: cfg.crosshairSupport ? 16 : 2
                                 color: "#ffffff"
-                                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                Behavior on x { NumberAnimation { duration: Math.round(140 * root.animScale); easing.type: Easing.OutCubic } }
                             }
                         }
                     }
@@ -922,6 +1223,38 @@ Window {
                 }
                 Rectangle {
                     Layout.fillWidth: true; height: 32; radius: 9
+                    color: mKeyTog.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
+                        Text { Layout.fillWidth: true; text: root.tr("Key overlay", "Оверлей клавиш"); color: "#e2e8f0"; font.pixelSize: 12 }
+                        Rectangle {
+                            width: 30; height: 16; radius: 8
+                            color: cfg.keysSupport ? cfg.accentColor : "#23293a"
+                            Rectangle { width: 12; height: 12; radius: 6; y: 2; x: cfg.keysSupport ? 16 : 2; color: "#ffffff" }
+                        }
+                    }
+                    MouseArea { id: mKeyTog; anchors.fill: parent; hoverEnabled: true; onClicked: { cfg.keysSupport = !cfg.keysSupport; root.syncLayerShell(); saveDebounce.restart() } }
+                }
+
+                Rectangle {
+                    visible: cfg.keysSupport
+                    Layout.fillWidth: true; height: 32; radius: 9
+                    color: mKeyCfg.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+                        Text { Layout.fillWidth: true; text: root.tr("Configure keys...", "Настроить клавиши..."); color: "#e2e8f0"; font.pixelSize: 12 }
+                    }
+                    MouseArea {
+                        id: mKeyCfg; anchors.fill: parent; hoverEnabled: true
+                        onClicked: {
+                            ctxPopup.close()
+                            if (!keysWindowLoader.active) keysWindowLoader.active = true
+                            else if (keysWindowLoader.item) keysWindowLoader.item.openKeysSettings()
+                        }
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true; height: 32; radius: 9
                     color: mOvr.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10; spacing: 8
@@ -929,12 +1262,12 @@ Window {
                         Rectangle {
                             width: 32; height: 18; radius: 9
                             color: cfg.overFullscreen ? cfg.accentColor : "#23293a"
-                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Behavior on color { ColorAnimation { duration: Math.round(140 * root.animScale) } }
                             Rectangle {
                                 width: 14; height: 14; radius: 7; y: 2
                                 x: cfg.overFullscreen ? 16 : 2
                                 color: "#ffffff"
-                                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                Behavior on x { NumberAnimation { duration: Math.round(140 * root.animScale); easing.type: Easing.OutCubic } }
                             }
                         }
                     }
