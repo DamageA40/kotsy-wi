@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #ifdef Q_OS_LINUX
 static bool isZombieProcess(const QString &pidStr) {
@@ -42,9 +44,13 @@ OsuState OsuDetector::poll() {
 
 #ifdef Q_OS_LINUX
     QDir procDir(QStringLiteral("/proc"));
+    const uid_t myUid = getuid();
     for (const QString &entry : procDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         bool ok = false;
-        if (!entry.toLongLong(&ok) || !ok) continue;
+        const qint64 pid = entry.toLongLong(&ok);
+        if (!ok || pid <= 1) continue;
+        struct stat procSt;
+        if (::stat((QStringLiteral("/proc/") + entry).toLatin1().constData(), &procSt) != 0 || procSt.st_uid != myUid) continue;
         if (isZombieProcess(entry)) continue;
 
         QFile commFile(QStringLiteral("/proc/") + entry + QStringLiteral("/comm"));

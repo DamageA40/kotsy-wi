@@ -10,6 +10,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QDBusReply>
 #include <QDir>
 #include <QFile>
@@ -32,7 +33,8 @@ OsuWaveEngine::OsuWaveEngine(QObject *parent) : QObject(parent) {
     QDir().mkpath(QDir::homePath() + QStringLiteral("/.config/cava"));
     connect(&m_pollTimer, &QTimer::timeout, this, &OsuWaveEngine::pollMpris);
     connect(&m_hotkeyTimer, &QTimer::timeout, this, &OsuWaveEngine::pollCrosshairTriggers);
-    m_hotkeyTimer.start(8);
+    m_hotkeyTimer.setInterval(16);
+    parseCrosshairHotkey();
     QDBusConnection::sessionBus().registerService(QStringLiteral("org.kotsy.wi"));
     QDBusConnection::sessionBus().registerObject(QStringLiteral("/ActiveWin"), this, QDBusConnection::ExportScriptableSlots);
     installKwinActiveWindowHook();
@@ -55,22 +57,215 @@ QString OsuWaveEngine::normalizeKey(const QString &s) {
     return low.remove(rx);
 }
 
-QString OsuWaveEngine::findOsuWaveService() const {
+static QVariantMap mprisPlayerProps(const QString &bus) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(bus, QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("GetAll"));
+    msg.setArguments({QStringLiteral("org.mpris.MediaPlayer2.Player")});
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(msg, QDBus::Block, 500);
+    if (reply.type() != QDBusMessage::ReplyMessage) return {};
+    return qdbus_cast<QVariantMap>(reply.arguments().value(0));
+}
+
+static QString mprisPlayerIdentity(const QString &bus) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(bus, QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                      QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                      QStringLiteral("Get"));
+    msg.setArguments({QStringLiteral("org.mpris.MediaPlayer2"), QStringLiteral("Identity")});
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(msg, QDBus::Block, 400);
+    if (reply.type() != QDBusMessage::ReplyMessage) return {};
+    return reply.arguments().value(0).toString().trimmed();
+}
+
+static bool isBrowserPlayer(const QString &text) {
+    static const QStringList keys = {
+        QStringLiteral("chromium"), QStringLiteral("chrome"), QStringLiteral("brave"),
+        QStringLiteral("vivaldi"), QStringLiteral("opera"), QStringLiteral("edge"),
+        QStringLiteral("yandex-browser"), QStringLiteral("yandex_browser"), QStringLiteral("yandex browser"),
+        QStringLiteral("yandexbrowser"), QStringLiteral("яндекс браузер"),
+        QStringLiteral("firefox"), QStringLiteral("librewolf"), QStringLiteral("waterfox"), QStringLiteral("zen")
+    };
+    for (const QString &k : keys) if (text.contains(k)) return true;
+    return false;
+}
+
+static bool isYandexApp(const QString &text) {
+    static const QStringList keys = {
+        QStringLiteral("yandexmusic"), QStringLiteral("yandex-music"), QStringLiteral("yandex_music"),
+        QStringLiteral("yandex music"), QStringLiteral("yandex.music"), QStringLiteral("yandex.музыка"),
+        QStringLiteral("ru.yandex.music"), QStringLiteral("com.yandex.music"),
+        QStringLiteral("яндекс музыка"), QStringLiteral("яндекс.музыка"), QStringLiteral("яндексмузыка")
+    };
+    for (const QString &k : keys) if (text.contains(k)) return true;
+    return false;
+}
+
+static bool isYoutubeApp(const QString &text) {
+    static const QStringList keys = {
+        QStringLiteral("youtubemusic"), QStringLiteral("youtube-music"), QStringLiteral("youtube_music"),
+        QStringLiteral("youtube music"), QStringLiteral("ytmusic"), QStringLiteral("yt music"),
+        QStringLiteral("ytmdesktop"), QStringLiteral("ytm-rs"), QStringLiteral("ytm_rs"),
+        QStringLiteral("ytmrs")
+    };
+    for (const QString &k : keys) if (text.contains(k)) return true;
+    return false;
+}
+
+static QString playerProcessText(const QString &busName, QDBusConnectionInterface *iface) {
+    uint pid = 0;
+    static const QRegularExpression instRx(QStringLiteral("instance(\\d+)$"));
+    const auto m = instRx.match(busName);
+    if (m.hasMatch()) pid = m.captured(1).toUInt();
+    if (pid == 0 && iface) {
+        const QDBusReply<uint> reply = iface->servicePid(busName);
+        if (reply.isValid()) pid = reply.value();
+    }
+    if (pid <= 1) return {};
+    QString out;
+    QFile cmd(QStringLiteral("/proc/%1/cmdline").arg(pid));
+    if (cmd.open(QIODevice::ReadOnly)) {
+        out = QString::fromUtf8(QByteArray(cmd.readAll()).replace('\0', ' '));
+    }
+    const QString exe = QFileInfo(QStringLiteral("/proc/%1/exe").arg(pid)).symLinkTarget();
+    if (!exe.isEmpty()) out += QLatin1Char(' ') + exe;
+    return out.toLower();
+}
+
+void OsuWaveEngine::clearPlayerState() {
+    if (!m_playerBus.isEmpty() || m_title != QLatin1String("osu!wave") || !m_artist.isEmpty() ||
+        !m_artUrl.isEmpty() || m_status != QLatin1String("Stopped") || m_positionSec != 0.0 ||
+        m_lengthSec != 0.0 || !m_activePlayerSource.isEmpty()) {
+        m_playerBus.clear();
+        m_activeIsOsuWave = false;
+        m_activePlayerName.clear();
+        m_activePlayerSource.clear();
+        m_title = QStringLiteral("osu!wave");
+        m_artist.clear();
+        m_artUrl.clear();
+        m_status = QStringLiteral("Stopped");
+        m_positionSec = 0.0;
+        m_lengthSec = 0.0;
+        emit metadataChanged();
+        emit positionChanged();
+    }
+}
+
+QString OsuWaveEngine::findBestMprisService(bool &isOsuWave, QString &identity, QString &source) {
+    isOsuWave = false;
+    identity.clear();
+    source.clear();
     auto iface = QDBusConnection::sessionBus().interface();
     if (!iface) return {};
+
+    QStringList names;
     for (const QString &name : iface->registeredServiceNames().value()) {
-        if (!name.startsWith(QLatin1String("org.mpris.MediaPlayer2."))) continue;
-        const QString low = name.toLower();
-        if (low.contains(QLatin1String("osu")) || low.contains(QLatin1String("wave")) ||
-            low.contains(QLatin1String("beatloop")) || low.contains(QLatin1String("chromium"))) return name;
+        if (name.startsWith(QLatin1String("org.mpris.MediaPlayer2.")) &&
+            name != QLatin1String("org.mpris.MediaPlayer2.playerctld")) {
+            names << name;
+        }
     }
-    return {};
+    names.sort();
+
+    auto identityFor = [this](const QString &bus) {
+        auto it = m_identityCache.constFind(bus);
+        if (it != m_identityCache.constEnd()) return it.value();
+        const QString id = mprisPlayerIdentity(bus);
+        m_identityCache.insert(bus, id);
+        return id;
+    };
+
+    struct PlayerInfo {
+        QString bus;
+        QString id;
+        QString nameText;
+        QString procText;
+    };
+    QVector<PlayerInfo> players;
+    players.reserve(names.size());
+    for (const QString &name : names) {
+        const QString id = identityFor(name);
+        players.append({name, id, (name + QLatin1Char(' ') + id).toLower(), playerProcessText(name, iface)});
+    }
+
+    // osu!wave написан на Electron и публикует MPRIS как chromium.instance<PID>,
+    // поэтому его определяем также по процессу, владеющему D-Bus именем.
+    for (const PlayerInfo &p : players) {
+        const bool osuWave = p.nameText.contains(QLatin1String("osu")) ||
+            p.nameText.contains(QLatin1String("beatloop")) ||
+            p.nameText.contains(QLatin1String("wave")) ||
+            p.procText.contains(QLatin1String("osu-wave")) ||
+            p.procText.contains(QLatin1String("osu!wave")) ||
+            p.procText.contains(QLatin1String("osuwave")) ||
+            p.procText.contains(QLatin1String("osu_wave")) ||
+            p.procText.contains(QLatin1String("beatloop"));
+        if (osuWave) {
+            isOsuWave = true;
+            identity = p.id;
+            source = QStringLiteral("osu");
+            return p.bus;
+        }
+    }
+
+    // YouTube Music / Yandex Music (приложения и браузеры), активное воспроизведение важнее паузы
+    int bestScore = -1;
+    QString bestBus, bestIdentity, bestSource;
+    for (const PlayerInfo &p : players) {
+        const QString allText = p.nameText + QLatin1Char(' ') + p.procText;
+        const QVariantMap props = mprisPlayerProps(p.bus);
+        const QVariantMap meta = qdbus_cast<QVariantMap>(props.value(QStringLiteral("Metadata")));
+        const QString title = meta.value(QStringLiteral("xesam:title")).toString().trimmed();
+        const QString urlStr = meta.value(QStringLiteral("xesam:url")).toString().trimmed();
+        const QString artStr = meta.value(QStringLiteral("mpris:artUrl")).toString().trimmed();
+        QUrl url(urlStr);
+        if (url.scheme().isEmpty() && !urlStr.isEmpty()) url = QUrl(QStringLiteral("https://") + urlStr);
+        const QString host = url.host().toLower();
+        const QString urlLow = urlStr.toLower();
+        const QString artLow = artStr.toLower();
+
+        const bool yandexApp = isYandexApp(allText);
+        const bool youtubeApp = isYoutubeApp(allText);
+        const bool browser = !yandexApp && !youtubeApp && isBrowserPlayer(allText);
+        const bool yandexUrl = host.startsWith(QLatin1String("music.yandex.")) ||
+            urlLow.contains(QLatin1String("music.yandex."));
+        const bool youtubeUrl = host == QLatin1String("music.youtube.com") ||
+            host.endsWith(QLatin1String(".music.youtube.com")) ||
+            urlLow.contains(QLatin1String("music.youtube.com"));
+        // Chrome не отдаёт xesam:url, поэтому для браузеров дополнительно смотрим домен обложки
+        const bool yandexArt = browser && artLow.contains(QLatin1String("yandex"));
+        const bool youtubeArt = browser && (artLow.contains(QLatin1String("ytimg.com")) ||
+            artLow.contains(QLatin1String("youtube.com")) ||
+            artLow.contains(QLatin1String("ggpht.com")) ||
+            artLow.contains(QLatin1String("googleusercontent.com")));
+
+        int baseScore = -1;
+        QString label = p.id, candidateSource = QStringLiteral("other");
+        if (yandexApp) { baseScore = 400; label = QStringLiteral("Yandex Music"); candidateSource = QStringLiteral("yandex"); }
+        else if (youtubeApp) { baseScore = 380; label = QStringLiteral("YouTube Music"); candidateSource = QStringLiteral("youtube"); }
+        else if (yandexUrl || yandexArt) { baseScore = 340; label = QStringLiteral("Yandex Music"); candidateSource = QStringLiteral("yandex"); }
+        else if (youtubeUrl || youtubeArt) { baseScore = 330; label = QStringLiteral("YouTube Music"); candidateSource = QStringLiteral("youtube"); }
+        else if (browser && !title.isEmpty()) { baseScore = 100; candidateSource = QStringLiteral("browser"); }
+        if (baseScore < 0) continue;
+
+        const QString status = props.value(QStringLiteral("PlaybackStatus")).toString();
+        const int statusBonus = status == QLatin1String("Playing") ? 10000 : (status == QLatin1String("Paused") ? 5000 : 0);
+        const int score = baseScore + statusBonus;
+        if (score > bestScore) {
+            bestScore = score;
+            bestBus = p.bus;
+            bestIdentity = label;
+            bestSource = candidateSource;
+        }
+    }
+    identity = bestIdentity;
+    source = bestSource;
+    return bestBus;
 }
 
 void OsuWaveEngine::configureOsuDetect(bool detectClient, bool showMap, bool autoPause) {
     m_detectOsuClient = detectClient;
     m_showOsuMap = showMap;
     m_autoPauseOnOsu = autoPause;
+    m_lastOsuDetectMs = 0;
     pollOsuGame();
 }
 
@@ -93,30 +288,78 @@ static QString findOsuSongsDir() {
     return {};
 }
 
-static bool parseOsuFileFull(const QString &osuPath, QString &outTitle, QString &outDiff, QString &outBgFull, QString &outSetId, double &outDurationSec) {
+struct ParsedOsuMap {
+    QString artist;
+    QString title;
+    QString version;
+    QString creator;
+    QString bgFull;
+    QString setId;
+    QString meta;
+    double durationSec = 0.0;
+    double bpm = 0.0;
+    int mode = 0;
+    double cs = 0.0;
+    double ar = 0.0;
+    double od = 0.0;
+    double hp = 0.0;
+};
+
+static QString fmtOsuNum(double v) {
+    if (qAbs(v - qRound(v)) < 0.05) return QString::number(qRound(v));
+    return QString::number(v, 'f', 1);
+}
+
+static bool parseOsuFileFull(const QString &osuPath, ParsedOsuMap &out) {
     QFile f(osuPath);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
-    QString tTitle, tArtist, tVer, tSetId, bgRel;
-    bool inEvents = false, inObjects = false;
+    QString section, bgRel;
     qint64 lastObjMs = 0;
 
     while (!f.atEnd()) {
         const QByteArray line = f.readLine().trimmed();
         if (line.isEmpty()) continue;
-        if (line.startsWith('[')) {
-            inEvents = (line == "[Events]");
-            inObjects = (line == "[HitObjects]");
+        if (line.startsWith('[') && line.endsWith(']')) {
+            section = QString::fromUtf8(line.mid(1, line.size() - 2));
             continue;
         }
-        if (!inEvents && !inObjects) {
-            if (line.startsWith("Title:")) tTitle = QString::fromUtf8(line.mid(6)).trimmed();
-            else if (line.startsWith("Artist:")) tArtist = QString::fromUtf8(line.mid(7)).trimmed();
-            else if (line.startsWith("Version:")) tVer = QString::fromUtf8(line.mid(8)).trimmed();
-            else if (line.startsWith("BeatmapSetID:")) tSetId = QString::fromUtf8(line.mid(13)).trimmed();
-        } else if (inEvents && bgRel.isEmpty() && line.startsWith("0,0,\"")) {
-            const int q2 = line.indexOf('"', 5);
-            if (q2 > 5) bgRel = QString::fromUtf8(line.mid(5, q2 - 5));
-        } else if (inObjects) {
+        if (section == QLatin1String("Metadata")) {
+            if (line.startsWith("Title:")) out.title = QString::fromUtf8(line.mid(6)).trimmed();
+            else if (line.startsWith("Artist:")) out.artist = QString::fromUtf8(line.mid(7)).trimmed();
+            else if (line.startsWith("Creator:")) out.creator = QString::fromUtf8(line.mid(8)).trimmed();
+            else if (line.startsWith("Version:")) out.version = QString::fromUtf8(line.mid(8)).trimmed();
+            else if (line.startsWith("BeatmapSetID:")) out.setId = QString::fromUtf8(line.mid(13)).trimmed();
+        } else if (section == QLatin1String("General")) {
+            if (line.startsWith("Mode:")) out.mode = QString::fromUtf8(line.mid(5)).trimmed().toInt();
+        } else if (section == QLatin1String("Difficulty")) {
+            if (line.startsWith("CircleSize:") || line.startsWith("CS:")) {
+                const int p = line.indexOf(':');
+                out.cs = QString::fromUtf8(line.mid(p + 1)).trimmed().toDouble();
+            } else if (line.startsWith("ApproachRate:") || line.startsWith("AR:")) {
+                const int p = line.indexOf(':');
+                out.ar = QString::fromUtf8(line.mid(p + 1)).trimmed().toDouble();
+            } else if (line.startsWith("OverallDifficulty:") || line.startsWith("OD:")) {
+                const int p = line.indexOf(':');
+                out.od = QString::fromUtf8(line.mid(p + 1)).trimmed().toDouble();
+            } else if (line.startsWith("HPDrainRate:") || line.startsWith("HP:")) {
+                const int p = line.indexOf(':');
+                out.hp = QString::fromUtf8(line.mid(p + 1)).trimmed().toDouble();
+            }
+        } else if (section == QLatin1String("Events")) {
+            if (bgRel.isEmpty() && line.startsWith("0,0,\"")) {
+                const int q2 = line.indexOf('"', 5);
+                if (q2 > 5) bgRel = QString::fromUtf8(line.mid(5, q2 - 5));
+            }
+        } else if (section == QLatin1String("TimingPoints")) {
+            if (out.bpm <= 0.0) {
+                const QList<QByteArray> parts = line.split(',');
+                if (parts.size() >= 2) {
+                    bool ok = false;
+                    const double beatLen = parts[1].toDouble(&ok);
+                    if (ok && beatLen > 0.0) out.bpm = 60000.0 / beatLen;
+                }
+            }
+        } else if (section == QLatin1String("HitObjects")) {
             const QList<QByteArray> parts = line.split(',');
             if (parts.size() >= 3) {
                 const qint64 tMs = parts[2].toLongLong();
@@ -124,14 +367,22 @@ static bool parseOsuFileFull(const QString &osuPath, QString &outTitle, QString 
             }
         }
     }
-    if (tTitle.isEmpty()) return false;
-    outTitle = tArtist.isEmpty() ? tTitle : (tArtist + QStringLiteral(" - ") + tTitle);
-    outDiff = tVer;
-    outSetId = tSetId;
-    outDurationSec = (lastObjMs > 0) ? (lastObjMs / 1000.0 + 2.0) : 0.0;
+    if (out.title.isEmpty()) return false;
+    out.durationSec = (lastObjMs > 0) ? (lastObjMs / 1000.0 + 2.0) : 0.0;
+    QStringList metaParts;
+    if (out.mode == 3 && out.cs > 0.0) {
+        static const QRegularExpression keyRx(QStringLiteral("\\d+\\s*K"), QRegularExpression::CaseInsensitiveOption);
+        if (!out.version.contains(keyRx))
+            metaParts << (QString::number(qRound(out.cs)) + QStringLiteral("K"));
+    } else if (out.ar > 0.0) {
+        metaParts << (QStringLiteral("AR ") + fmtOsuNum(out.ar));
+    }
+    if (out.od > 0.0) metaParts << (QStringLiteral("OD ") + fmtOsuNum(out.od));
+    if (out.bpm > 0.0) metaParts << (QString::number(qRound(out.bpm)) + QStringLiteral(" BPM"));
+    out.meta = metaParts.join(QStringLiteral(" • "));
     if (!bgRel.isEmpty()) {
         const QString full = QFileInfo(osuPath).absolutePath() + QLatin1Char('/') + bgRel;
-        if (QFile::exists(full)) outBgFull = full;
+        if (QFile::exists(full)) out.bgFull = full;
     }
     return true;
 }
@@ -139,17 +390,24 @@ static bool parseOsuFileFull(const QString &osuPath, QString &outTitle, QString 
 void OsuWaveEngine::pollOsuGame() {
     if (!m_detectOsuClient && !m_showOsuMap) {
         if (!m_osuClient.isEmpty() || !m_osuMapTitle.isEmpty() || m_osuPlaying) {
-            m_osuClient.clear(); m_osuMapTitle.clear(); m_osuMapDiff.clear(); m_osuMapArt.clear();
+            m_osuClient.clear(); m_osuMapTitle.clear(); m_osuMapName.clear(); m_osuMapArtist.clear();
+            m_osuMapDiff.clear(); m_osuMapMeta.clear(); m_osuMapArt.clear();
             m_osuPlaying = false; m_osuPosSec = 0.0; m_osuLenSec = 0.0; m_osuPlayStartMs = 0; m_lastPosTickMs = 0; m_osuPaused = false;
             emit osuStateChanged(); emit osuPosChanged();
         }
         return;
     }
 
-    const OsuState st = m_detector.poll();
+    const qint64 detectNowMs = QDateTime::currentMSecsSinceEpoch();
+    if (m_lastOsuDetectMs == 0 || detectNowMs - m_lastOsuDetectMs >= 700) {
+        m_lastOsuDetectMs = detectNowMs;
+        m_cachedOsuState = m_detector.poll();
+    }
+    const OsuState &st = m_cachedOsuState;
     if (!st.running) {
         if (!m_osuClient.isEmpty() || !m_osuMapTitle.isEmpty() || m_osuPlaying) {
-            m_osuClient.clear(); m_osuMapTitle.clear(); m_osuMapDiff.clear(); m_osuMapArt.clear();
+            m_osuClient.clear(); m_osuMapTitle.clear(); m_osuMapName.clear(); m_osuMapArtist.clear();
+            m_osuMapDiff.clear(); m_osuMapMeta.clear(); m_osuMapArt.clear();
             m_osuPlaying = false; m_osuPosSec = 0.0; m_osuLenSec = 0.0; m_osuPlayStartMs = 0; m_lastPosTickMs = 0; m_osuPaused = false;
             m_lastWindowTitle.clear(); m_wasOsuRunning = false;
             emit osuStateChanged(); emit osuPosChanged();
@@ -160,7 +418,8 @@ void OsuWaveEngine::pollOsuGame() {
     if (m_autoPauseOnOsu && !m_wasOsuRunning && m_status == QLatin1String("Playing")) playPause();
     m_wasOsuRunning = true;
 
-    QString mapTitle = m_osuMapTitle, mapDiff = m_osuMapDiff, mapArt = m_osuMapArt;
+    QString mapTitle = m_osuMapTitle, mapName = m_osuMapName, mapArtist = m_osuMapArtist;
+    QString mapDiff = m_osuMapDiff, mapMeta = m_osuMapMeta, mapArt = m_osuMapArt;
     double mapLen = m_osuLenSec;
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
 
@@ -169,13 +428,20 @@ void OsuWaveEngine::pollOsuGame() {
             m_lastWindowTitle = st.windowTitle;
             m_osuPlayStartMs = nowMs; m_lastPosTickMs = nowMs; m_lastAudioSoundMs = nowMs; m_osuPaused = false;
             m_osuPosSec = 0.0;
-            mapTitle.clear(); mapDiff.clear(); mapArt.clear(); mapLen = 0.0;
+            mapTitle.clear(); mapName.clear(); mapArtist.clear(); mapDiff.clear(); mapMeta.clear(); mapArt.clear(); mapLen = 0.0;
 
             static const QRegularExpression rxWin(QStringLiteral("^osu!\\s+-\\s+(.+?)\\s+\\[(.+?)\\]$"));
             const auto m = rxWin.match(st.windowTitle);
             if (m.hasMatch()) {
                 mapTitle = m.captured(1).trimmed();
                 mapDiff = m.captured(2).trimmed();
+                const int sep = mapTitle.indexOf(QStringLiteral(" - "));
+                if (sep > 0) {
+                    mapArtist = mapTitle.left(sep).trimmed();
+                    mapName = mapTitle.mid(sep + 3).trimmed();
+                } else {
+                    mapName = mapTitle;
+                }
 
                 if (m_cachedSongsDir.isEmpty()) m_cachedSongsDir = findOsuSongsDir();
                 if (!m_cachedSongsDir.isEmpty()) {
@@ -185,24 +451,33 @@ void OsuWaveEngine::pollOsuGame() {
                     }
                     const QString keyNorm = normalizeKey(mapTitle);
                     const QString diffNorm = normalizeKey(mapDiff);
+                    ParsedOsuMap best;
+                    int bestScore = -1;
                     for (const QString &sub : m_songSubDirs) {
                         if (!normalizeKey(sub).contains(keyNorm.left(20))) continue;
                         QDir sDir(m_cachedSongsDir + QLatin1Char('/') + sub);
                         for (const QString &of : sDir.entryList({QStringLiteral("*.osu")}, QDir::Files)) {
-                            QString pt, pd, pbg, psid;
-                            double plen = 0.0;
-                            if (parseOsuFileFull(sDir.absoluteFilePath(of), pt, pd, pbg, psid, plen)) {
-                                if (mapLen <= 0.0) mapLen = plen;
-                                if (mapArt.isEmpty() && !pbg.isEmpty()) mapArt = resolveCoverByVal(QUrl::fromLocalFile(pbg).toString());
-                                if (mapArt.isEmpty() && psid.toInt() > 0) mapArt = resolveCoverByVal(QStringLiteral("set:") + psid);
-                                if (normalizeKey(pd) == diffNorm) {
-                                    mapLen = plen;
-                                    if (!pbg.isEmpty()) mapArt = resolveCoverByVal(QUrl::fromLocalFile(pbg).toString());
-                                    break;
-                                }
-                            }
+                            ParsedOsuMap pm;
+                            if (!parseOsuFileFull(sDir.absoluteFilePath(of), pm)) continue;
+                            int score = 0;
+                            const QString fullNorm = normalizeKey(pm.artist + QStringLiteral(" - ") + pm.title);
+                            if (fullNorm == keyNorm) score += 100;
+                            else if (fullNorm.contains(keyNorm) || keyNorm.contains(fullNorm)) score += 40;
+                            const QString verNorm = normalizeKey(pm.version);
+                            if (verNorm == diffNorm) score += 200;
+                            else if (verNorm.contains(diffNorm) || diffNorm.contains(verNorm)) score += 20;
+                            if (score > bestScore) { bestScore = score; best = pm; }
                         }
-                        if (mapLen > 0.0) break;
+                    }
+                    if (bestScore >= 0) {
+                        if (!best.artist.isEmpty()) mapArtist = best.artist;
+                        if (!best.title.isEmpty()) mapName = best.title;
+                        if (!best.version.isEmpty()) mapDiff = best.version;
+                        mapTitle = mapArtist.isEmpty() ? mapName : (mapArtist + QStringLiteral(" - ") + mapName);
+                        mapMeta = best.meta;
+                        mapLen = best.durationSec;
+                        if (!best.bgFull.isEmpty()) mapArt = resolveCoverByVal(QUrl::fromLocalFile(best.bgFull).toString());
+                        if (mapArt.isEmpty() && best.setId.toInt() > 0) mapArt = resolveCoverByVal(QStringLiteral("set:") + best.setId);
                     }
                 }
             }
@@ -221,16 +496,18 @@ void OsuWaveEngine::pollOsuGame() {
         m_lastPosTickMs = nowMs;
     } else {
         if (!mapTitle.isEmpty() || m_osuPlaying) {
-            mapTitle.clear(); mapDiff.clear(); mapArt.clear(); mapLen = 0.0;
+            mapTitle.clear(); mapName.clear(); mapArtist.clear(); mapDiff.clear(); mapMeta.clear(); mapArt.clear(); mapLen = 0.0;
             m_osuPosSec = 0.0; m_osuPlayStartMs = 0; m_lastPosTickMs = 0; m_osuPaused = false; m_lastWindowTitle.clear();
             emit osuPosChanged();
         }
     }
 
     const QString finalClient = m_detectOsuClient ? st.clientName : QString();
-    if (m_osuClient != finalClient || m_osuMapTitle != mapTitle || m_osuMapDiff != mapDiff ||
+    if (m_osuClient != finalClient || m_osuMapTitle != mapTitle || m_osuMapName != mapName ||
+        m_osuMapArtist != mapArtist || m_osuMapDiff != mapDiff || m_osuMapMeta != mapMeta ||
         m_osuMapArt != mapArt || m_osuPlaying != st.playing || qAbs(m_osuLenSec - mapLen) > 0.1) {
-        m_osuClient = finalClient; m_osuMapTitle = mapTitle; m_osuMapDiff = mapDiff;
+        m_osuClient = finalClient; m_osuMapTitle = mapTitle; m_osuMapName = mapName;
+        m_osuMapArtist = mapArtist; m_osuMapDiff = mapDiff; m_osuMapMeta = mapMeta;
         m_osuMapArt = mapArt; m_osuPlaying = st.playing; m_osuLenSec = mapLen;
         emit osuStateChanged();
     }
@@ -239,35 +516,95 @@ void OsuWaveEngine::pollOsuGame() {
 void OsuWaveEngine::pollMpris() {
     pollOsuGame();
 
-    const QString srv = findOsuWaveService();
-    if (srv.isEmpty()) {
-        if (!m_playerBus.isEmpty()) {
-            m_playerBus.clear(); m_title = QStringLiteral("osu!wave"); m_artist.clear(); m_artUrl.clear();
-            m_status = QStringLiteral("Stopped"); m_positionSec = 0.0; m_lengthSec = 0.0;
-            emit metadataChanged(); emit positionChanged();
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    const QString prevBus = m_playerBus;
+    const QString prevSource = m_activePlayerSource;
+    const QString prevName = m_activePlayerName;
+    // Если выбран не osu!wave или плеер не найден — периодически пересканируем MPRIS,
+    // чтобы поймать запуск osu!wave (у него всегда высший приоритет).
+    if (m_playerBus.isEmpty() || !m_activeIsOsuWave) {
+        if (nowMs - m_lastMprisScanMs < 1000) {
+            if (m_playerBus.isEmpty()) return;
+        } else {
+            m_lastMprisScanMs = nowMs;
+            bool isOsu = false;
+            QString identity, source;
+            const QString best = findBestMprisService(isOsu, identity, source);
+            if (best.isEmpty()) {
+                clearPlayerState();
+                return;
+            }
+            m_playerBus = best;
+            m_activeIsOsuWave = isOsu;
+            m_activePlayerName = identity;
+            m_activePlayerSource = source;
+        }
+    }
+    const QString srv = m_playerBus;
+    if (srv.isEmpty()) return;
+
+    auto callProps = [&srv](const QString &method, const QVariantList &args) -> QDBusMessage {
+        QDBusMessage msg = QDBusMessage::createMethodCall(srv, QStringLiteral("/org/mpris/MediaPlayer2"),
+                                                          QStringLiteral("org.freedesktop.DBus.Properties"), method);
+        msg.setArguments(args);
+        return QDBusConnection::sessionBus().call(msg, QDBus::Block, 600);
+    };
+
+    const QDBusMessage allReply = callProps(QStringLiteral("GetAll"),
+        {QStringLiteral("org.mpris.MediaPlayer2.Player")});
+    if (allReply.type() != QDBusMessage::ReplyMessage) {
+        const QString err = allReply.errorName();
+        if (err == QLatin1String("org.freedesktop.DBus.Error.ServiceUnknown") ||
+            err == QLatin1String("org.freedesktop.DBus.Error.NameHasNoOwner") ||
+            err == QLatin1String("org.freedesktop.DBus.Error.UnknownObject")) {
+            clearPlayerState();
+            m_lastMprisScanMs = 0;
         }
         return;
     }
-    QDBusInterface props(srv, QStringLiteral("/org/mpris/MediaPlayer2"), QStringLiteral("org.freedesktop.DBus.Properties"), QDBusConnection::sessionBus());
-    QDBusReply<QVariant> stReply = props.call(QStringLiteral("Get"), QStringLiteral("org.mpris.MediaPlayer2.Player"), QStringLiteral("PlaybackStatus"));
-    const QString newStatus = stReply.isValid() ? stReply.value().toString() : QStringLiteral("Stopped");
-    QDBusReply<QVariant> posReply = props.call(QStringLiteral("Get"), QStringLiteral("org.mpris.MediaPlayer2.Player"), QStringLiteral("Position"));
-    const double newPos = posReply.isValid() ? (posReply.value().toLongLong() / 1000000.0) : 0.0;
-    QDBusReply<QVariant> metaReply = props.call(QStringLiteral("Get"), QStringLiteral("org.mpris.MediaPlayer2.Player"), QStringLiteral("Metadata"));
+    QVariantMap propsMap = qdbus_cast<QVariantMap>(allReply.arguments().value(0));
+    const QString newStatus = propsMap.contains(QStringLiteral("PlaybackStatus"))
+        ? propsMap.value(QStringLiteral("PlaybackStatus")).toString() : QStringLiteral("Stopped");
+    double newPos = 0.0;
+    if (propsMap.contains(QStringLiteral("Position"))) {
+        newPos = propsMap.value(QStringLiteral("Position")).toLongLong() / 1000000.0;
+    } else {
+        const QDBusMessage posReply = callProps(QStringLiteral("Get"),
+            {QStringLiteral("org.mpris.MediaPlayer2.Player"), QStringLiteral("Position")});
+        if (posReply.type() == QDBusMessage::ReplyMessage)
+            newPos = posReply.arguments().value(0).toLongLong() / 1000000.0;
+    }
 
-    QString newTitle = QStringLiteral("osu!wave"), newArtist;
+    const QString defaultTitle = (m_activeIsOsuWave || m_activePlayerName.isEmpty())
+        ? QStringLiteral("osu!wave") : m_activePlayerName;
+    QString newTitle = defaultTitle, newArtist, newMetaArt;
     double newLen = 0.0;
-    if (metaReply.isValid()) {
-        const QVariantMap meta = qdbus_cast<QVariantMap>(metaReply.value());
+    if (propsMap.contains(QStringLiteral("Metadata"))) {
+        const QVariantMap meta = qdbus_cast<QVariantMap>(propsMap.value(QStringLiteral("Metadata")));
         const QString t = meta.value(QStringLiteral("xesam:title")).toString().trimmed();
         if (!t.isEmpty()) newTitle = t;
         const QVariant artVar = meta.value(QStringLiteral("xesam:artist"));
         newArtist = artVar.typeId() == QMetaType::QStringList ? artVar.toStringList().join(QStringLiteral(", ")) : artVar.toString().trimmed();
         newLen = meta.value(QStringLiteral("mpris:length")).toLongLong() / 1000000.0;
+        newMetaArt = meta.value(QStringLiteral("mpris:artUrl")).toString().trimmed();
     }
-    const QString newArt = resolveCover(newArtist, newTitle);
-    const bool metaDiff = (m_playerBus != srv || m_title != newTitle || m_artist != newArtist || m_artUrl != newArt || m_status != newStatus || qAbs(m_lengthSec - newLen) > 0.1);
-    m_playerBus = srv; m_title = newTitle; m_artist = newArtist; m_artUrl = newArt; m_status = newStatus; m_lengthSec = newLen; m_positionSec = newPos;
+    QString newArt;
+    if (m_activeIsOsuWave) {
+        newArt = resolveCover(newArtist, newTitle);
+    } else if (newMetaArt.startsWith(QLatin1String("http://"), Qt::CaseInsensitive) ||
+               newMetaArt.startsWith(QLatin1String("https://"), Qt::CaseInsensitive)) {
+        // Сетевые обложки кэшируем локально: QML Image в ряде случаев не грузит https-URL
+        newArt = fetchRemoteArt(newMetaArt);
+        if (newArt.isEmpty()) newArt = resolveCover(newArtist, newTitle);
+    } else {
+        newArt = newMetaArt;
+        if (newArt.isEmpty()) newArt = resolveCover(newArtist, newTitle);
+    }
+    const bool metaDiff = (m_title != newTitle || m_artist != newArtist || m_artUrl != newArt ||
+                           m_status != newStatus || qAbs(m_lengthSec - newLen) > 0.1 ||
+                           prevBus != srv || prevSource != m_activePlayerSource ||
+                           prevName != m_activePlayerName);
+    m_title = newTitle; m_artist = newArtist; m_artUrl = newArt; m_status = newStatus; m_lengthSec = newLen; m_positionSec = newPos;
     if (metaDiff) emit metadataChanged();
     emit positionChanged();
 }
@@ -280,7 +617,7 @@ void OsuWaveEngine::rebuildLibraryIndex() {
     if (!f.open(QIODevice::ReadOnly)) return;
     QJsonArray tracks = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("tracks")).toArray();
     if (!tracks.isEmpty() && tracks.first().isArray()) tracks = tracks.first().toArray();
-    m_byKey.clear(); m_byFileHash.clear();
+    m_byKey.clear(); m_byFileHash.clear(); m_coverCache.clear();
     for (const QJsonValue &v : tracks) {
         const QJsonObject tr = v.toObject();
         const QString rawTitle = tr.value(QStringLiteral("title")).toString();
@@ -335,13 +672,66 @@ QString OsuWaveEngine::resolveCoverByVal(const QString &val) {
     return {};
 }
 
+QString OsuWaveEngine::fetchRemoteArt(const QString &urlStr) {
+    QDir cacheDir(QStringLiteral("/tmp/osuwave_covers"));
+    const QString hash = QString::fromLatin1(
+        QCryptographicHash::hash(urlStr.toUtf8(), QCryptographicHash::Md5).toHex().left(20));
+    const QStringList existing = cacheDir.entryList(
+        {QStringLiteral("remote_") + hash + QStringLiteral(".*")}, QDir::Files);
+    for (const QString &f : existing) {
+        const QString full = cacheDir.filePath(f);
+        if (QFileInfo(full).size() > 1000) return QUrl::fromLocalFile(full).toString();
+    }
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (m_failedArtAt.value(urlStr, 0) > nowMs - 30000) return {};
+    const QString key = QStringLiteral("art:") + hash;
+    if (m_activeDownloads.contains(key)) return {};
+    m_activeDownloads.insert(key);
+    QNetworkRequest req{QUrl(urlStr)};
+    req.setHeader(QNetworkRequest::UserAgentHeader,
+                  QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"));
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkReply *reply = m_nam.get(req);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, urlStr, hash, key]() {
+        m_activeDownloads.remove(key);
+        if (reply->error() == QNetworkReply::NoError) {
+            const QByteArray data = reply->readAll();
+            if (data.size() > 1000) {
+                QString ext = QStringLiteral(".jpg");
+                if (data.startsWith("\x89PNG")) ext = QStringLiteral(".png");
+                else if (data.startsWith("RIFF") && data.mid(8, 4) == "WEBP") ext = QStringLiteral(".webp");
+                else if (data.startsWith("GIF8")) ext = QStringLiteral(".gif");
+                const QString dest = QStringLiteral("/tmp/osuwave_covers/remote_") + hash + ext;
+                QFile out(dest);
+                if (out.open(QIODevice::WriteOnly)) {
+                    out.write(data);
+                    out.close();
+                    out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+                    pollMpris();
+                }
+            } else {
+                m_failedArtAt.insert(urlStr, QDateTime::currentMSecsSinceEpoch());
+            }
+        } else {
+            m_failedArtAt.insert(urlStr, QDateTime::currentMSecsSinceEpoch());
+        }
+        reply->deleteLater();
+    });
+    return {};
+}
+
 QString OsuWaveEngine::resolveCover(const QString &artist, const QString &title) {
     if (title.isEmpty() || title == QLatin1String("osu!wave")) return {};
+    const QString cacheKey = artist + QLatin1Char('|') + title;
+    const auto cached = m_coverCache.constFind(cacheKey);
+    if (cached != m_coverCache.constEnd()) return cached.value();
     rebuildLibraryIndex();
     const QString tN = normalizeKey(title), aN = normalizeKey(artist);
     QString val = m_byKey.value(aN + QLatin1Char('|') + tN);
     if (val.isEmpty()) val = m_byKey.value(tN);
-    return resolveCoverByVal(val);
+    const QString resolved = resolveCoverByVal(val);
+    if (!resolved.isEmpty()) m_coverCache.insert(cacheKey, resolved);
+    return resolved;
 }
 
 void OsuWaveEngine::downloadBeatmapCover(const QString &setId, const QString &destPath) {
@@ -362,25 +752,25 @@ void OsuWaveEngine::downloadBeatmapCover(const QString &setId, const QString &de
 }
 
 void OsuWaveEngine::playPause() {
-    const QString srv = m_playerBus.isEmpty() ? findOsuWaveService() : m_playerBus;
+    const QString srv = m_playerBus;
     if (!srv.isEmpty()) QDBusInterface(srv, QStringLiteral("/org/mpris/MediaPlayer2"), QStringLiteral("org.mpris.MediaPlayer2.Player"), QDBusConnection::sessionBus()).call(QDBus::NoBlock, QStringLiteral("PlayPause"));
 }
 void OsuWaveEngine::nextTrack() {
-    const QString srv = m_playerBus.isEmpty() ? findOsuWaveService() : m_playerBus;
+    const QString srv = m_playerBus;
     if (srv.isEmpty()) return;
     QDBusInterface iface(srv, QStringLiteral("/org/mpris/MediaPlayer2"), QStringLiteral("org.mpris.MediaPlayer2.Player"), QDBusConnection::sessionBus());
     iface.call(QDBus::NoBlock, QStringLiteral("Next"));
     if (m_lengthSec > 1.0) iface.call(QDBus::NoBlock, QStringLiteral("Seek"), static_cast<qint64>((m_lengthSec - 0.25 - m_positionSec) * 1000000.0));
 }
 void OsuWaveEngine::previousTrack() {
-    const QString srv = m_playerBus.isEmpty() ? findOsuWaveService() : m_playerBus;
+    const QString srv = m_playerBus;
     if (srv.isEmpty()) return;
     QDBusInterface iface(srv, QStringLiteral("/org/mpris/MediaPlayer2"), QStringLiteral("org.mpris.MediaPlayer2.Player"), QDBusConnection::sessionBus());
     iface.call(QDBus::NoBlock, QStringLiteral("Previous"));
     if (m_positionSec > 0) iface.call(QDBus::NoBlock, QStringLiteral("Seek"), static_cast<qint64>(-m_positionSec * 1000000.0));
 }
 void OsuWaveEngine::seekTo(double seconds) {
-    const QString srv = m_playerBus.isEmpty() ? findOsuWaveService() : m_playerBus;
+    const QString srv = m_playerBus;
     if (!srv.isEmpty()) QDBusInterface(srv, QStringLiteral("/org/mpris/MediaPlayer2"), QStringLiteral("org.mpris.MediaPlayer2.Player"), QDBusConnection::sessionBus()).call(QDBus::NoBlock, QStringLiteral("Seek"), static_cast<qint64>((seconds - m_positionSec) * 1000000.0));
 }
 
@@ -416,9 +806,12 @@ void OsuWaveEngine::readCavaOutput() {
         if (line.isEmpty()) continue;
         const QList<QByteArray> parts = line.split(';');
         QVariantList next; next.reserve(parts.size());
-        for (const QByteArray &p : parts) next.append(p.toInt());
         int maxVal = 0;
-        for (const QVariant &v : next) if (v.toInt() > maxVal) maxVal = v.toInt();
+        for (const QByteArray &p : parts) {
+            const int v = p.toInt();
+            if (v > maxVal) maxVal = v;
+            next.append(v);
+        }
         if (maxVal > 2) m_lastAudioSoundMs = QDateTime::currentMSecsSinceEpoch();
         m_bars = std::move(next); emit barsChanged();
     }
@@ -629,12 +1022,60 @@ static QString serializeTrackedKeys() {
     return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
 }
 
+static QStringList parseTargetList(const QString &raw) {
+    static const QRegularExpression rx(QStringLiteral("[,;\\n]+"));
+    QStringList targets;
+    for (const QString &part : raw.split(rx, Qt::SkipEmptyParts)) {
+        const QString t = part.trimmed().toLower();
+        if (!t.isEmpty()) targets << t;
+    }
+    return targets;
+}
+
+void OsuWaveEngine::parseCrosshairHotkey() {
+    m_hkNeedAlt = false; m_hkNeedShift = false; m_hkNeedCtrl = false;
+    m_hkMainCode = KEY_ENTER;
+    for (const QString &p : m_crosshairHotkey.split(QLatin1Char('+'), Qt::SkipEmptyParts)) {
+        const QString low = p.trimmed().toLower();
+        if (low == QLatin1String("alt")) m_hkNeedAlt = true;
+        else if (low == QLatin1String("shift")) m_hkNeedShift = true;
+        else if (low == QLatin1String("ctrl") || low == QLatin1String("control")) m_hkNeedCtrl = true;
+        else m_hkMainCode = qtKeyNameToLinuxCode(p);
+    }
+}
+
+void OsuWaveEngine::parseCrosshairProcessList() { m_crosshairTargets = parseTargetList(m_crosshairProcessList); }
+void OsuWaveEngine::parseKeysProcessList() { m_keysTargets = parseTargetList(m_keysProcessList); }
+
+void OsuWaveEngine::parseGameMarginsJson() {
+    m_gameMarginRules.clear();
+    const QJsonDocument doc = QJsonDocument::fromJson(m_gameMarginsJson.toUtf8());
+    if (!doc.isArray()) return;
+    for (const QJsonValue &val : doc.array()) {
+        const QJsonObject obj = val.toObject();
+        const QString proc = obj.value(QStringLiteral("proc")).toString().trimmed().toLower();
+        const int margin = obj.value(QStringLiteral("margin")).toInt(-1);
+        if (!proc.isEmpty() && margin >= 0) m_gameMarginRules.append({proc, margin});
+    }
+}
+
+void OsuWaveEngine::updateHotkeyTimerState() {
+    const bool active = m_crosshairFeatureEnabled || m_keysFeatureEnabled || !m_gameMarginRules.isEmpty();
+    if (active) {
+        if (!m_hotkeyTimer.isActive()) m_hotkeyTimer.start();
+    } else {
+        if (m_hotkeyTimer.isActive()) m_hotkeyTimer.stop();
+        if (m_rmbPressed) { m_rmbPressed = false; emit rmbPressedChanged(); }
+        if (m_activeGameTopMargin != -1) { m_activeGameTopMargin = -1; emit gameMarginsChanged(); }
+    }
+}
+
 void OsuWaveEngine::setKeysFeatureEnabled(bool v) {
     if (m_keysFeatureEnabled != v) { m_keysFeatureEnabled = v; if (v) rebuildTrackedKeys(m_keysBindingsJson); m_keysState = serializeTrackedKeysList();
-    m_keysStateJson = serializeTrackedKeys(); emit keysStateChanged(); }
+    m_keysStateJson = serializeTrackedKeys(); updateHotkeyTimerState(); emit keysStateChanged(); }
 }
 void OsuWaveEngine::setKeysAlwaysActive(bool v) { if (m_keysAlwaysActive != v) { m_keysAlwaysActive = v; emit keysStateChanged(); } }
-void OsuWaveEngine::setKeysProcessList(const QString &v) { if (m_keysProcessList != v) { m_keysProcessList = v; emit keysStateChanged(); } }
+void OsuWaveEngine::setKeysProcessList(const QString &v) { if (m_keysProcessList != v) { m_keysProcessList = v; parseKeysProcessList(); emit keysStateChanged(); } }
 void OsuWaveEngine::setKeysBindingsJson(const QString &v) {
     if (m_keysBindingsJson != v) { m_keysBindingsJson = v; rebuildTrackedKeys(v); m_keysState = serializeTrackedKeysList();
     m_keysStateJson = serializeTrackedKeys(); emit keysStateChanged(); }
@@ -655,6 +1096,7 @@ void OsuWaveEngine::setCrosshairFeatureEnabled(bool en) {
             m_crosshairAutoActive = false;
             emit crosshairAutoChanged();
         }
+        updateHotkeyTimerState();
         emit crosshairFeatureChanged();
     }
 }
@@ -662,6 +1104,7 @@ void OsuWaveEngine::setCrosshairFeatureEnabled(bool en) {
 void OsuWaveEngine::setCrosshairProcessList(const QString &list) {
     if (m_crosshairProcessList != list) {
         m_crosshairProcessList = list;
+        parseCrosshairProcessList();
         emit crosshairAutoChanged();
     }
 }
@@ -707,6 +1150,8 @@ void OsuWaveEngine::installKwinActiveWindowHook() {
 void OsuWaveEngine::setGameMarginsJson(const QString &json) {
     if (m_gameMarginsJson != json) {
         m_gameMarginsJson = json;
+        parseGameMarginsJson();
+        updateHotkeyTimerState();
         emit gameMarginsChanged();
     }
 }
@@ -714,6 +1159,7 @@ void OsuWaveEngine::setGameMarginsJson(const QString &json) {
 void OsuWaveEngine::setCrosshairHotkey(const QString &hk) {
     if (m_crosshairHotkey != hk) {
         m_crosshairHotkey = hk;
+        parseCrosshairHotkey();
         emit crosshairHotkeyChanged();
     }
 }
@@ -838,19 +1284,23 @@ static QList<UserProcEntry> collectUserProcesses() {
     return out;
 }
 
-static bool matchTargetsInSnapshot(const QList<UserProcEntry> &procs, const QStringList &targets) {
-    if (targets.isEmpty()) return false;
+static bool matchOneInSnapshot(const QList<UserProcEntry> &procs, const QString &t) {
     for (const auto &p : procs) {
         if (p.cmdline.contains(QLatin1String("kotsy-wi")) || p.comm == QLatin1String("kotsy-wi")) continue;
-        for (const QString &t : targets) {
-            if (p.comm == t || p.comm.contains(t) || p.cmdline.contains(t)) return true;
-        }
+        if (p.comm == t || p.comm.contains(t) || p.cmdline.contains(t)) return true;
+    }
+    return false;
+}
+
+static bool matchTargetsInSnapshot(const QList<UserProcEntry> &procs, const QStringList &targets) {
+    for (const QString &t : targets) {
+        if (matchOneInSnapshot(procs, t)) return true;
     }
     return false;
 }
 
 void OsuWaveEngine::pollCrosshairTriggers() {
-    if (!m_crosshairFeatureEnabled && !m_keysFeatureEnabled && m_gameMarginsJson.trimmed().isEmpty()) {
+    if (!m_crosshairFeatureEnabled && !m_keysFeatureEnabled && m_gameMarginRules.isEmpty()) {
         if (m_rmbPressed) { m_rmbPressed = false; emit rmbPressedChanged(); }
         if (m_activeGameTopMargin != -1) { m_activeGameTopMargin = -1; emit gameMarginsChanged(); }
         return;
@@ -898,23 +1348,12 @@ void OsuWaveEngine::pollCrosshairTriggers() {
         emit rmbPressedChanged();
     }
 
-    // Проверка горячей клавиши
+    // Проверка горячей клавиши (разбор строки закеширован в parseCrosshairHotkey)
     if (!m_crosshairHotkey.trimmed().isEmpty()) {
-        const QStringList parts = m_crosshairHotkey.split(QLatin1Char('+'), Qt::SkipEmptyParts);
-        bool needAlt = false, needShift = false, needCtrl = false;
-        int mainCode = KEY_ENTER;
-        for (const QString &p : parts) {
-            const QString low = p.trimmed().toLower();
-            if (low == QLatin1String("alt")) needAlt = true;
-            else if (low == QLatin1String("shift")) needShift = true;
-            else if (low == QLatin1String("ctrl") || low == QLatin1String("control")) needCtrl = true;
-            else mainCode = qtKeyNameToLinuxCode(p);
-        }
-
-        const bool comboDown = (!needAlt || isDown(KEY_LEFTALT) || isDown(KEY_RIGHTALT)) &&
-                               (!needShift || isDown(KEY_LEFTSHIFT) || isDown(KEY_RIGHTSHIFT)) &&
-                               (!needCtrl || isDown(KEY_LEFTCTRL) || isDown(KEY_RIGHTCTRL)) &&
-                               isDown(mainCode);
+        const bool comboDown = (!m_hkNeedAlt || isDown(KEY_LEFTALT) || isDown(KEY_RIGHTALT)) &&
+                               (!m_hkNeedShift || isDown(KEY_LEFTSHIFT) || isDown(KEY_RIGHTSHIFT)) &&
+                               (!m_hkNeedCtrl || isDown(KEY_LEFTCTRL) || isDown(KEY_RIGHTCTRL)) &&
+                               isDown(m_hkMainCode);
 
         if (comboDown && !m_hotkeyWasDown) {
             emit toggleCrosshairRequested();
@@ -988,33 +1427,21 @@ void OsuWaveEngine::pollCrosshairTriggers() {
     }
 
     // Проверка фокуса окна целевого процесса (раз в ~450 мс)
-    static qint64 lastFocusCheckMs = 0;
-    if (nowMs - lastFocusCheckMs < 450) return;
-    lastFocusCheckMs = nowMs;
-
-    QStringList targets;
-    for (const QString &raw : m_crosshairProcessList.split(QRegularExpression(QStringLiteral("[,;\\n]+")), Qt::SkipEmptyParts)) {
-        const QString t = raw.trimmed().toLower();
-        if (!t.isEmpty()) targets << t;
-    }
+    if (nowMs - m_lastFocusCheckMs < 450) return;
+    m_lastFocusCheckMs = nowMs;
 
     const auto userProcs = collectUserProcesses();
-        const bool focused = matchTargetsInSnapshot(userProcs, targets);
-    if (m_crosshairAutoActive != focused) {
-        m_crosshairAutoActive = focused;
-        emit crosshairAutoChanged();
+
+    if (m_crosshairFeatureEnabled || !m_crosshairTargets.isEmpty()) {
+        const bool focused = matchTargetsInSnapshot(userProcs, m_crosshairTargets);
+        if (m_crosshairAutoActive != focused) {
+            m_crosshairAutoActive = focused;
+            emit crosshairAutoChanged();
+        }
     }
 
-
     if (m_keysFeatureEnabled && !m_keysAlwaysActive) {
-        QStringList kTargets;
-        for (const QString &raw : m_keysProcessList.split(QRegularExpression(QStringLiteral("[,;\\n]+")), Qt::SkipEmptyParts)) {
-            const QString t = raw.trimmed().toLower();
-            if (!t.isEmpty()) kTargets << t;
-        }
-        static QList<UserProcEntry> cachedProcs;
-        cachedProcs = collectUserProcesses();
-        const bool kFocused = matchTargetsInSnapshot(cachedProcs, kTargets);
+        const bool kFocused = matchTargetsInSnapshot(userProcs, m_keysTargets);
         if (m_keysAutoActive != kFocused) {
             m_keysAutoActive = kFocused;
             if (!kFocused) {
@@ -1027,19 +1454,10 @@ void OsuWaveEngine::pollCrosshairTriggers() {
 
     // 3. Проверка отступа островка для запущенных/активных игр
     int matchedMargin = -1;
-    if (!m_gameMarginsJson.trimmed().isEmpty()) {
-        const QJsonDocument doc = QJsonDocument::fromJson(m_gameMarginsJson.toUtf8());
-        if (doc.isArray()) {
-            const QJsonArray arr = doc.array();
-            for (const QJsonValue &val : arr) {
-                const QJsonObject obj = val.toObject();
-                const QString proc = obj.value(QStringLiteral("proc")).toString().trimmed().toLower();
-                const int margin = obj.value(QStringLiteral("margin")).toInt(-1);
-                if (!proc.isEmpty() && margin >= 0 && matchTargetsInSnapshot(collectUserProcesses(), {proc})) {
-                    matchedMargin = margin;
-                    break;
-                }
-            }
+    for (const GameMarginRule &rule : m_gameMarginRules) {
+        if (matchOneInSnapshot(userProcs, rule.proc)) {
+            matchedMargin = rule.margin;
+            break;
         }
     }
     if (m_activeGameTopMargin != matchedMargin) {
@@ -1055,16 +1473,8 @@ QString OsuWaveEngine::loadConfigJson() {
     if (f.open(QIODevice::ReadOnly)) {
         return QString::fromUtf8(f.readAll());
     }
-    // Миграция старых настроек из QSettings при первом запуске
-    QSettings oldCfg(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/kotsy/kotsy-wi.conf"), QSettings::IniFormat);
-    QJsonObject obj;
-    for (const QString &k : oldCfg.allKeys()) {
-        const QString cleanKey = k.contains(QLatin1Char('/')) ? k.section(QLatin1Char('/'), -1) : k;
-        obj[cleanKey] = QJsonValue::fromVariant(oldCfg.value(k));
-    }
-    const QString migrated = QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Indented));
-    if (!obj.isEmpty()) saveConfigJson(migrated);
-    return migrated;
+    // Первый запуск: используем дефолты из QML, без миграции старых QSettings
+    return QStringLiteral("{}");
 }
 
 void OsuWaveEngine::saveConfigJson(const QString &json) {

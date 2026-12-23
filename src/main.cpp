@@ -35,7 +35,7 @@ int main(int argc, char *argv[]) {
     QFont baseFont = app.font();
     baseFont.setFamily(QStringLiteral("Noto Sans"));
     baseFont.setStyleStrategy(QFont::PreferAntialias);
-    baseFont.setHintingPreference(QFont::PreferVerticalHinting);
+    baseFont.setHintingPreference(QFont::PreferNoHinting);
     app.setFont(baseFont);
 
     app.setOrganizationName(QStringLiteral("kotsy"));

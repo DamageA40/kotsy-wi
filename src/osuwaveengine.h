@@ -7,6 +7,7 @@
 #include <QVariantList>
 #include <QHash>
 #include <QSet>
+#include <QVector>
 #include <QQmlEngine>
 
 struct MapInfo {
@@ -22,6 +23,8 @@ class OsuWaveEngine : public QObject {
     QML_SINGLETON
 
     Q_PROPERTY(QString playerBus READ playerBus NOTIFY metadataChanged)
+    Q_PROPERTY(QString playerName READ playerName NOTIFY metadataChanged)
+    Q_PROPERTY(QString playerSource READ playerSource NOTIFY metadataChanged)
     Q_PROPERTY(QString title READ title NOTIFY metadataChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
     Q_PROPERTY(QString artUrl READ artUrl NOTIFY metadataChanged)
@@ -31,7 +34,10 @@ class OsuWaveEngine : public QObject {
     Q_PROPERTY(QVariantList bars READ bars NOTIFY barsChanged)
     Q_PROPERTY(QString osuClient READ osuClient NOTIFY osuStateChanged)
     Q_PROPERTY(QString osuMapTitle READ osuMapTitle NOTIFY osuStateChanged)
+    Q_PROPERTY(QString osuMapName READ osuMapName NOTIFY osuStateChanged)
+    Q_PROPERTY(QString osuMapArtist READ osuMapArtist NOTIFY osuStateChanged)
     Q_PROPERTY(QString osuMapDiff READ osuMapDiff NOTIFY osuStateChanged)
+    Q_PROPERTY(QString osuMapMeta READ osuMapMeta NOTIFY osuStateChanged)
     Q_PROPERTY(QString osuMapArt READ osuMapArt NOTIFY osuStateChanged)
     Q_PROPERTY(bool osuPlaying READ osuPlaying NOTIFY osuStateChanged)
     Q_PROPERTY(bool osuPaused READ osuPaused NOTIFY osuStateChanged)
@@ -68,6 +74,8 @@ public:
     ~OsuWaveEngine() override;
 
     QString playerBus() const { return m_playerBus; }
+    QString playerName() const { return m_activePlayerName; }
+    QString playerSource() const { return m_activePlayerSource; }
     QString title() const { return m_title; }
     QString artist() const { return m_artist; }
     QString artUrl() const { return m_artUrl; }
@@ -77,7 +85,10 @@ public:
     QVariantList bars() const { return m_bars; }
     QString osuClient() const { return m_osuClient; }
     QString osuMapTitle() const { return m_osuMapTitle; }
+    QString osuMapName() const { return m_osuMapName; }
+    QString osuMapArtist() const { return m_osuMapArtist; }
     QString osuMapDiff() const { return m_osuMapDiff; }
+    QString osuMapMeta() const { return m_osuMapMeta; }
     QString osuMapArt() const { return m_osuMapArt; }
     bool osuPlaying() const { return m_osuPlaying; }
     bool osuPaused() const { return m_osuPaused; }
@@ -160,9 +171,11 @@ private slots:
     void restartCavaProcess();
 
 private:
-    QString findOsuWaveService() const;
+    QString findBestMprisService(bool &isOsuWave, QString &identity, QString &source);
+    void clearPlayerState();
     QString resolveCover(const QString &artist, const QString &title);
     QString resolveCoverByVal(const QString &val);
+    QString fetchRemoteArt(const QString &urlStr);
     void rebuildLibraryIndex();
     void downloadBeatmapCover(const QString &setId, const QString &destPath);
     void pollOsuGame();
@@ -184,7 +197,10 @@ private:
 
     QString m_osuClient;
     QString m_osuMapTitle;
+    QString m_osuMapName;
+    QString m_osuMapArtist;
     QString m_osuMapDiff;
+    QString m_osuMapMeta;
     QString m_osuMapArt;
     bool m_osuPlaying = false;
     double m_osuPosSec = 0.0;
@@ -215,6 +231,29 @@ private:
     QTimer m_hotkeyTimer;
     bool m_hotkeyWasDown = false;
     void pollCrosshairTriggers();
+    void updateHotkeyTimerState();
+    void parseCrosshairHotkey();
+    void parseCrosshairProcessList();
+    void parseKeysProcessList();
+    void parseGameMarginsJson();
+    bool m_hkNeedAlt = false;
+    bool m_hkNeedShift = false;
+    bool m_hkNeedCtrl = false;
+    int m_hkMainCode = 0;
+    QStringList m_crosshairTargets;
+    QStringList m_keysTargets;
+    struct GameMarginRule { QString proc; int margin = -1; };
+    QVector<GameMarginRule> m_gameMarginRules;
+    qint64 m_lastFocusCheckMs = 0;
+    qint64 m_lastOsuDetectMs = 0;
+    OsuState m_cachedOsuState;
+    qint64 m_lastMprisScanMs = 0;
+    QHash<QString, QString> m_coverCache;
+    QHash<QString, QString> m_identityCache;
+    QHash<QString, qint64> m_failedArtAt;
+    bool m_activeIsOsuWave = false;
+    QString m_activePlayerName;
+    QString m_activePlayerSource;
     QString m_processListText;
     QString m_sysComponentsJson = QStringLiteral("[]");
     QVariantList m_sysComponents;
