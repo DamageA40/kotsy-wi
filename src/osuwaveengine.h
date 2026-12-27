@@ -9,12 +9,17 @@
 #include <QSet>
 #include <QVector>
 #include <QQmlEngine>
+#include <memory>
+
+struct DiscordRuntime;
 
 struct MapInfo {
     QString title;
     QString artist;
     QString version;
     QString coverVal;
+    QString mapUrl;
+    QString coverUrl;
 };
 
 class OsuWaveEngine : public QObject {
@@ -55,6 +60,7 @@ class OsuWaveEngine : public QObject {
     Q_PROPERTY(QString processListText READ processListText NOTIFY sysStatsChanged)
     Q_PROPERTY(QString sysComponentsJson READ sysComponentsJson NOTIFY sysStatsChanged)
     Q_PROPERTY(QVariantList sysComponents READ sysComponents NOTIFY sysStatsChanged)
+    Q_PROPERTY(QVariantList sysProcesses READ sysProcesses NOTIFY sysStatsChanged)
     Q_PROPERTY(QString sysSummaryJson READ sysSummaryJson NOTIFY sysStatsChanged)
         Q_PROPERTY(bool keysFeatureEnabled READ keysFeatureEnabled WRITE setKeysFeatureEnabled NOTIFY keysStateChanged)
     Q_PROPERTY(bool keysAlwaysActive READ keysAlwaysActive WRITE setKeysAlwaysActive NOTIFY keysStateChanged)
@@ -68,6 +74,34 @@ class OsuWaveEngine : public QObject {
     Q_PROPERTY(double keysInMs READ keysInMs NOTIFY keysStateChanged)
     Q_PROPERTY(double keysAvgMs READ keysAvgMs NOTIFY keysStateChanged)
     Q_PROPERTY(bool uiWindowsLoaded READ uiWindowsLoaded WRITE setUiWindowsLoaded NOTIFY sysStatsChanged)
+    Q_PROPERTY(bool showOsuPP READ showOsuPP WRITE setShowOsuPP NOTIFY osuPPChanged)
+    Q_PROPERTY(QString tosuStatus READ tosuStatus NOTIFY tosuStatusChanged)
+    Q_PROPERTY(bool osuLiveActive READ osuLiveActive NOTIFY osuLivePPChanged)
+    Q_PROPERTY(bool osuLivePPReady READ osuLivePPReady NOTIFY osuLivePPChanged)
+    Q_PROPERTY(bool osuLivePaused READ osuLivePaused NOTIFY osuLivePPChanged)
+    Q_PROPERTY(double osuLivePP READ osuLivePP NOTIFY osuLivePPChanged)
+    Q_PROPERTY(double osuLiveFCPP READ osuLiveFCPP NOTIFY osuLivePPChanged)
+    Q_PROPERTY(double osuLiveAcc READ osuLiveAcc NOTIFY osuLivePPChanged)
+    Q_PROPERTY(int osuLiveCombo READ osuLiveCombo NOTIFY osuLivePPChanged)
+    Q_PROPERTY(int osuLiveMaxCombo READ osuLiveMaxCombo NOTIFY osuLivePPChanged)
+    Q_PROPERTY(int osuLiveScore READ osuLiveScore NOTIFY osuLivePPChanged)
+    Q_PROPERTY(QString osuLiveMods READ osuLiveMods NOTIFY osuLivePPChanged)
+    Q_PROPERTY(double osuLiveStars READ osuLiveStars NOTIFY osuLivePPChanged)
+    Q_PROPERTY(bool muteDiscordOnOsu READ muteDiscordOnOsu WRITE setMuteDiscordOnOsu NOTIFY discordMuteChanged)
+    Q_PROPERTY(bool osuDiscordMuted READ osuDiscordMuted NOTIFY discordMuteChanged)
+    Q_PROPERTY(bool discordAuthorized READ discordAuthorized NOTIFY discordAuthChanged)
+    Q_PROPERTY(bool discordAuthorizing READ discordAuthorizing NOTIFY discordAuthChanged)
+    Q_PROPERTY(QString discordAuthError READ discordAuthError NOTIFY discordAuthChanged)
+    Q_PROPERTY(bool discordRpcEnabled READ discordRpcEnabled WRITE setDiscordRpcEnabled NOTIFY discordRpcChanged)
+    Q_PROPERTY(QString discordRpcOrderJson READ discordRpcOrderJson WRITE setDiscordRpcOrderJson NOTIFY discordRpcChanged)
+    Q_PROPERTY(bool discordRpcShowLinks READ discordRpcShowLinks WRITE setDiscordRpcShowLinks NOTIFY discordRpcChanged)
+    Q_PROPERTY(bool discordRpcShowTimeline READ discordRpcShowTimeline WRITE setDiscordRpcShowTimeline NOTIFY discordRpcChanged)
+    Q_PROPERTY(QString discordRpcSourceIcon READ discordRpcSourceIcon NOTIFY discordRpcChanged)
+    Q_PROPERTY(QString miniStickerUrl READ miniStickerUrl WRITE setMiniStickerUrl NOTIFY discordRpcChanged)
+    Q_PROPERTY(QString discordRpcState READ discordRpcState NOTIFY discordRpcChanged)
+    Q_PROPERTY(QString discordRpcError READ discordRpcError NOTIFY discordRpcChanged)
+    Q_PROPERTY(bool discordRpcImageUploading READ discordRpcImageUploading NOTIFY discordRpcChanged)
+    Q_PROPERTY(QString discordRpcImageError READ discordRpcImageError NOTIFY discordRpcChanged)
 
 public:
     explicit OsuWaveEngine(QObject *parent = nullptr);
@@ -128,15 +162,54 @@ public:
     Q_INVOKABLE void resetKeysCounts();
     Q_INVOKABLE QString loadConfigJson();
     Q_INVOKABLE void saveConfigJson(const QString &json);
-public Q_SLOTS:
-    Q_SCRIPTABLE void notifyActiveWindow(int pid, const QString &resClass, const QString &caption);
-
+public:
     QString processListText() const { return m_processListText; }
     QString sysComponentsJson() const { return m_sysComponentsJson; }
     QVariantList sysComponents() const { return m_sysComponents; }
+    QVariantList sysProcesses() const { return m_sysProcesses; }
     QString sysSummaryJson() const { return m_sysSummaryJson; }
     bool uiWindowsLoaded() const { return m_uiWindowsLoaded; }
     void setUiWindowsLoaded(bool v) { if (m_uiWindowsLoaded != v) { m_uiWindowsLoaded = v; refreshSysStats(); } }
+
+    bool showOsuPP() const { return m_showOsuPP; }
+    void setShowOsuPP(bool v);
+    QString tosuStatus() const { return m_tosuStatus; }
+    bool osuLiveActive() const { return m_osuLiveActive; }
+    bool osuLivePPReady() const { return m_osuLivePPReady; }
+    bool osuLivePaused() const { return m_osuLivePaused; }
+    double osuLivePP() const { return m_osuLivePP; }
+    double osuLiveFCPP() const { return m_osuLiveFCPP; }
+    double osuLiveAcc() const { return m_osuLiveAcc; }
+    int osuLiveCombo() const { return m_osuLiveCombo; }
+    int osuLiveMaxCombo() const { return m_osuLiveMaxCombo; }
+    int osuLiveScore() const { return m_osuLiveScore; }
+    QString osuLiveMods() const { return m_osuLiveMods; }
+    double osuLiveStars() const { return m_osuLiveStars; }
+    bool muteDiscordOnOsu() const { return m_muteDiscordOnOsu; }
+    void setMuteDiscordOnOsu(bool v);
+    bool osuDiscordMuted() const { return m_osuDiscordMuted; }
+    bool discordAuthorized() const { return m_discordAuthorized; }
+    bool discordAuthorizing() const { return m_discordAuthorizing; }
+    QString discordAuthError() const { return m_discordAuthError; }
+    bool discordRpcEnabled() const { return m_discordRpcEnabled; }
+    void setDiscordRpcEnabled(bool v);
+    QString discordRpcOrderJson() const { return m_discordRpcOrderJson; }
+    void setDiscordRpcOrderJson(const QString &v);
+    bool discordRpcShowLinks() const { return m_discordRpcShowLinks; }
+    void setDiscordRpcShowLinks(bool v);
+    bool discordRpcShowTimeline() const { return m_discordRpcShowTimeline; }
+    void setDiscordRpcShowTimeline(bool v);
+    QString miniStickerUrl() const { return m_miniStickerUrl; }
+    void setMiniStickerUrl(const QString &v);
+    QString discordRpcSourceIcon() const { return m_rpcSourceIconUrl; }
+    QString discordRpcState() const { return m_discordRpcState; }
+    QString discordRpcError() const { return m_discordRpcError; }
+    bool discordRpcImageUploading() const { return !m_rpcImageUploads.isEmpty(); }
+    QString discordRpcImageError() const { return m_discordRpcImageError; }
+    Q_INVOKABLE void authorizeDiscord();
+    Q_INVOKABLE void logoutDiscord();
+    Q_INVOKABLE void configureOsuPP(bool enabled);
+    Q_INVOKABLE void shutdown();
 
     Q_INVOKABLE void playPause();
     Q_INVOKABLE void nextTrack();
@@ -146,6 +219,7 @@ public Q_SLOTS:
                                    bool waves, int noise, int lowFreq, int highFreq, int sens);
     Q_INVOKABLE void configureOsuDetect(bool detectClient, bool showMap, bool autoPause);
     Q_INVOKABLE void refreshSysStats();
+    Q_INVOKABLE void restartCava();
     Q_INVOKABLE void captureBaseMemory();
     Q_INVOKABLE void setSettingsOpen(bool open);
 
@@ -164,11 +238,19 @@ signals:
     void keysStateChanged();
     void crosshairHotkeyChanged();
     void toggleCrosshairRequested();
+    void osuPPChanged();
+    void tosuStatusChanged();
+    void osuLivePPChanged();
+    void discordMuteChanged();
+    void discordAuthChanged();
+    void discordRpcChanged();
 
 private slots:
     void pollMpris();
     void readCavaOutput();
     void restartCavaProcess();
+    void writeCavaConfig(int fps);
+    void pollTosu();
 
 private:
     QString findBestMprisService(bool &isOsuWave, QString &identity, QString &source);
@@ -179,6 +261,45 @@ private:
     void rebuildLibraryIndex();
     void downloadBeatmapCover(const QString &setId, const QString &destPath);
     void pollOsuGame();
+    void ensureTosuConfig();
+    QString findTosuBinary() const;
+    QString bundledTosuPath() const;
+    void startTosuIfNeeded();
+    void startTosuInstall();
+    void extractTosuArchive(const QString &archivePath);
+    void stopOwnedTosu();
+    void updateTosuStatus(const QString &status);
+    void parseTosuResponse(const QByteArray &data);
+    void resetOsuLivePP(bool notify);
+    void setupDiscord();
+    void shutdownDiscord();
+    void updateDiscordMute(bool wantMute);
+    void reconcileDiscordMute(bool force);
+    void enqueueDiscordMuteJob(int kind, const QString &token, bool originalMute, bool originalDeaf);
+    void handleDiscordResult(int kind, int status, bool originalMute, bool originalDeaf,
+                             bool resultMute, bool resultDeaf, const QString &token,
+                             const QString &error, int generation);
+    void handleDiscordAuthFailure(const QString &error);
+    void startDiscordTokenExchange(const QString &code);
+    void loadDiscordMuteState();
+    void saveDiscordMuteState(bool originalMute, bool originalDeaf);
+    void clearDiscordMuteState();
+    QString discordMuteStatePath() const;
+    QString discordErrorText(int status, const QString &fallback) const;
+    void raiseDiscordWindow();
+    void refreshDiscordRpc();
+    void clearDiscordRpcPresence();
+    void pollDiscordRpcState();
+    QString resolveRpcImageSource(const QString &src, bool &pending);
+    QString resolveRpcCoverUrl(bool &pending);
+    QString ensureRpcSourceIcon(const QString &source);
+    QString rpcLocalFilePath(const QString &src) const;
+    void startRpcImageUpload(const QString &cacheKey, const QString &localPath);
+    void startRpcImageDownload(const QString &cacheKey, const QString &url);
+    void loadRpcImageCache();
+    void saveRpcImageCache();
+    static QStringList parseRpcOrder(const QString &json);
+    static QString truncatePresenceText(const QString &s, int maxLen);
     static QString normalizeKey(const QString &s);
 
     QTimer m_pollTimer;
@@ -221,11 +342,6 @@ private:
     bool m_rmbPressed = false;
     QString m_gameMarginsJson;
     int m_activeGameTopMargin = -1;
-    int m_kwinActivePid = -1;
-    QString m_kwinActiveClass;
-    QString m_kwinActiveTitle;
-    bool m_kwinHookInstalled = false;
-    void installKwinActiveWindowHook();
     QString m_crosshairProcessList;
     QString m_crosshairHotkey = QStringLiteral("Alt+Shift+Return");
     QTimer m_hotkeyTimer;
@@ -257,6 +373,7 @@ private:
     QString m_processListText;
     QString m_sysComponentsJson = QStringLiteral("[]");
     QVariantList m_sysComponents;
+    QVariantList m_sysProcesses;
     QString m_sysSummaryJson = QStringLiteral("{}");
     bool m_uiWindowsLoaded = false;
     bool m_keysFeatureEnabled = false;
@@ -271,11 +388,40 @@ private:
     double m_keysInMs = 0.0;
     double m_keysAvgMs = 0.0;
 
-    quint64 m_prevProcTicks = 0;
+    struct ProcessCpuSample {
+        quint64 startTimeTicks = 0;
+        quint64 cpuTicks = 0;
+    };
+    QHash<qint64, ProcessCpuSample> m_prevProcessSamples;
+    quint64 m_prevSystemTotalTicks = 0;
+    quint64 m_prevSystemIdleTicks = 0;
     double m_baseSelfMb = 0.0;
     bool m_settingsOpen = false;
-    qint64 m_prevTimeMs = 0;
     bool m_detectOsuClient = true;
+    QTimer m_tosuPollTimer;
+    QNetworkReply *m_tosuReply = nullptr;
+    QNetworkReply *m_tosuInstallApiReply = nullptr;
+    QNetworkReply *m_tosuInstallZipReply = nullptr;
+    QProcess *m_tosuProc = nullptr;
+    bool m_tosuOwned = false;
+    bool m_tosuInstalling = false;
+    qint64 m_tosuInstallFailedAt = 0;
+    QString m_tosuStatus;
+    qint64 m_tosuLastOkMs = 0;
+    qint64 m_tosuLastLaunchMs = 0;
+    qint64 m_osuStoppedSinceMs = 0;
+    bool m_showOsuPP = true;
+    bool m_osuLiveActive = false;
+    bool m_osuLivePPReady = false;
+    bool m_osuLivePaused = false;
+    double m_osuLivePP = 0.0;
+    double m_osuLiveFCPP = 0.0;
+    double m_osuLiveAcc = 0.0;
+    int m_osuLiveCombo = 0;
+    int m_osuLiveMaxCombo = 0;
+    int m_osuLiveScore = 0;
+    QString m_osuLiveMods;
+    double m_osuLiveStars = 0.0;
     bool m_showOsuMap = false;
     bool m_autoPauseOnOsu = false;
     bool m_wasOsuRunning = false;
@@ -285,4 +431,59 @@ private:
     QHash<QString, MapInfo> m_byFileHash;
     QSet<QString> m_activeDownloads;
     bool m_cavaEnabled = true;
+    int m_cavaFps = 120;
+    int m_cavaBars = 46;
+    bool m_cavaMonstercat = true;
+    int m_cavaNoise = 23;
+    int m_cavaLowFreq = 50;
+    int m_cavaHighFreq = 15000;
+    int m_cavaSens = 120;
+    bool m_cavaLowFps = false;
+    qint64 m_cavaSilentSinceMs = 0;
+    qint64 m_lastBarsEmitMs = 0;
+    std::shared_ptr<DiscordRuntime> m_discord;
+    QString m_discordToken;
+    bool m_discordAuthorized = false;
+    bool m_discordAuthorizing = false;
+    QString m_discordAuthError;
+    bool m_muteDiscordOnOsu = true;
+    bool m_osuDiscordMuted = false;
+    bool m_discordDesiredMute = false;
+    bool m_discordHasOriginal = false;
+    bool m_discordOriginalMute = false;
+    bool m_discordOriginalDeaf = false;
+    int m_discordInFlight = 0;
+    qint64 m_lastDiscordAttemptMs = 0;
+    int m_discordAuthGeneration = 0;
+
+    QString m_trackUrl;
+    QString m_metaArtUrl;
+    QString m_rpcBookCoverUrl;
+    QString m_rpcBookMapUrl;
+    QString m_rpcBookMapLabel;
+    QHash<QString, MapInfo> m_byKeyInfo;
+    bool m_discordRpcEnabled = false;
+    QString m_discordRpcOrderJson = QStringLiteral("[\"title\",\"artist\",\"player\",\"map\"]");
+    bool m_discordRpcShowLinks = true;
+    bool m_discordRpcShowTimeline = true;
+    QString m_miniStickerUrl;
+    QString m_discordRpcState = QStringLiteral("off");
+    QString m_discordRpcError;
+    QString m_lastPresenceJson;
+    QString m_rpcPresenceContentKey;
+    bool m_lastPresenceQueued = false;
+    qint64 m_rpcStartSec = 0;
+    QString m_rpcTrackKey;
+    bool m_rpcTsPlaying = false;
+    bool m_rpcSeekDirty = false;
+    qint64 m_rpcLastSeekAdjustMs = 0;
+    qint64 m_rpcStatePollMs = 0;
+    QString m_discordRpcImageError;
+    QString m_rpcSourceIconSource;
+    QString m_rpcSourceIconUrl;
+    QHash<QString, QString> m_rpcImageCache;
+    QSet<QString> m_rpcImageUploads;
+    QHash<QString, qint64> m_rpcImageFailedAt;
+    QSet<QString> m_rpcImageDownloads;
+    bool m_rpcImageCacheLoaded = false;
 };

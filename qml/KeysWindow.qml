@@ -6,8 +6,13 @@ import KotsyWi
 Item {
     id: rootItem
     property var settingsObj: null
+    readonly property bool uiWindowVisible: dlg.visible
     readonly property real animScale: settingsObj ? (settingsObj.animMode === 0 ? 0.0 : (settingsObj.animMode === 2 ? (10.0 / Math.max(2, settingsObj.animCustomSpeed || 10)) : 1.0)) : 1.0
     readonly property bool isRu: settingsObj && settingsObj.lang === "ru"
+    property string effect: settingsObj ? settingsObj.uiEffect : "none"
+    property int effectCount: settingsObj ? settingsObj.uiEffectCount : 24
+    property int effectSpeed: settingsObj ? settingsObj.uiEffectSpeed : 4
+    property color effectAccentColor: settingsObj ? settingsObj.accentColor : "#ff5c93"
     function tr(en, ru) { return isRu ? ru : en }
     function openKeysSettings() { loadBindings(); dlg.show(); dlg.raise() }
 
@@ -76,7 +81,7 @@ Item {
         default property alias content: col.data
         Layout.fillWidth: true
         implicitHeight: col.implicitHeight + 22
-        radius: 13; color: dlg.isLight ? "#ffffff" : "#151923"
+        radius: 13; color: "#151923"
         border.color: Qt.rgba(1, 1, 1, 0.08); border.width: 1
         ColumnLayout { id: col; anchors.fill: parent; anchors.margins: 11; spacing: 9 }
     }
@@ -89,16 +94,16 @@ Item {
         Layout.fillWidth: true; spacing: 10
         ColumnLayout {
             Layout.fillWidth: true; spacing: 2
-            Text { text: titleText; color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-            Text { visible: subText !== ""; text: subText; color: dlg.isLight ? "#475569" : "#8892a6"; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
+            Text { text: titleText; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+            Text { visible: subText !== ""; text: subText; color: "#8892a6"; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
         }
         Rectangle {
             width: 36; height: 20; radius: 10
-            color: checked ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : (dlg.isLight ? "#cbd5e1" : "#23293a")
+            color: checked ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : ("#23293a")
             Behavior on color { ColorAnimation { duration: Math.round(140 * rootItem.animScale) } }
             Rectangle {
                 width: 14; height: 14; radius: 7; y: 3
-                x: checked ? 19 : 3; color: dlg.isLight ? "#0f172a" : "#ffffff"
+                x: checked ? 19 : 3; color: "#ffffff"
                 Behavior on x { NumberAnimation { duration: Math.round(140 * rootItem.animScale); easing.type: Easing.OutCubic } }
             }
             MouseArea { anchors.fill: parent; onClicked: toggled(!checked) }
@@ -109,17 +114,16 @@ Item {
         property alias text: inp.text
         property string placeholder: ""
         signal edited(string val)
-        height: 28; radius: 8; color: dlg.isLight ? "#e2e8f0" : "#1d2230"; border.color: inp.activeFocus ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : dlg.isLight ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.14); border.width: 1
+        height: 28; radius: 8; color: "#1d2230"; border.color: inp.activeFocus ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : Qt.rgba(1, 1, 1, 0.14); border.width: 1
         TextInput {
             id: inp; anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; verticalAlignment: TextInput.AlignVCenter
-            color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; clip: true; selectByMouse: true
+            color: "#ffffff"; font.pixelSize: 12; clip: true; selectByMouse: true
             onTextEdited: edited(text)
             Text { visible: parent.text === ""; text: placeholder; color: "#64748b"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
         }
     }
     Window {
         id: dlg
-    readonly property bool isLight: typeof settingsObj !== "undefined" && settingsObj && settingsObj.lightGlobalTheme
         width: 465; height: 650
         color: "transparent"
         title: rootItem.tr("Key Overlay Settings", "Настройки оверлея клавиш")
@@ -127,21 +131,32 @@ Item {
         onVisibleChanged: if (visible) { loadBindings(); IslandHelper.applyDialogWindow(dlg) }
 
         Rectangle {
-            anchors.fill: parent; radius: 16; color: (dlg.isLight ? "#f1f5f9" : "#0f1219")
-            border.color: dlg.isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.12); border.width: 1
+            anchors.fill: parent; radius: 16; color: ("#0f1219")
+            border.color: Qt.rgba(1, 1, 1, 0.12); border.width: 1
+
+            UiEffectOverlay {
+                anchors.fill: parent
+                anchors.margins: 1
+                effect: rootItem.effect
+                count: rootItem.effectCount
+                speed: rootItem.effectSpeed
+                motionEnabled: rootItem.animScale > 0
+                z: 10
+            }
 
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 14; spacing: 10
+                z: 1
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { text: rootItem.tr("Key Overlay", "Оверлей клавиш"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold; Layout.fillWidth: true }
+                    Text { text: rootItem.tr("Key Overlay", "Оверлей клавиш"); color: "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold; Layout.fillWidth: true }
                     Rectangle {
-                        width: 26; height: 26; radius: 8; color: clsMa.containsMouse ? dlg.isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.12) : (dlg.isLight ? "#e2e8f0" : "#181d29")
+                        width: 26; height: 26; radius: 8; color: clsMa.containsMouse ? Qt.rgba(1, 1, 1, 0.12): ("#181d29")
                         Item {
                             anchors.centerIn: parent; width: 10; height: 10
-                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: dlg.isLight ? "#334155" : "#cbd5e1"; rotation: 45 }
-                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: dlg.isLight ? "#334155" : "#cbd5e1"; rotation: -45 }
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: 45 }
+                            Rectangle { anchors.centerIn: parent; width: 11; height: 1.6; radius: 1; color: "#cbd5e1"; rotation: -45 }
                         }
                         MouseArea { id: clsMa; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.hide() }
                     }
@@ -149,7 +164,7 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true; height: 76; radius: 12
-                    color: (dlg.isLight ? "#f1f5f9" : "#0b0e14"); border.color: Qt.rgba(1, 1, 1, 0.10); border.width: 1
+                    color: ("#0b0e14"); border.color: Qt.rgba(1, 1, 1, 0.10); border.width: 1
                     Row {
                         anchors.centerIn: parent; spacing: 4
                         Repeater {
@@ -170,7 +185,7 @@ Item {
                                     Text {
                                         visible: settingsObj ? settingsObj.keysCountEnabled : true
                                         Layout.alignment: Qt.AlignHCenter; text: (modelData.count !== undefined ? modelData.count : 0)
-                                        color: dlg.isLight ? "#475569" : "#8892a6"; font.pixelSize: 9
+                                        color: "#8892a6"; font.pixelSize: 9
                                         scale: modelData.pressed ? 1.12 : 1.0
                                         Behavior on scale { NumberAnimation { duration: Math.round(90 * rootItem.animScale); easing.type: Easing.OutCubic } }
                                     }
@@ -190,14 +205,14 @@ Item {
                         Card {
                             RowLayout {
                                 Layout.fillWidth: true; spacing: 6
-                                Text { text: rootItem.tr("Keys count", "Кол-во кнопок"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                                Text { text: rootItem.tr("Keys count", "Кол-во кнопок"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                                 Repeater {
                                     model: [2, 4, 6, 7, 10]
                                     Rectangle {
                                         width: 32; height: 24; radius: 7
-                                        color: rootItem.bindingsList.length === modelData ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : (dlg.isLight ? "#e2e8f0" : "#1d2230")
-                                        border.color: dlg.isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.12); border.width: 1
-                                        Text { anchors.centerIn: parent; text: modelData + "K"; color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 11; font.weight: Font.Bold }
+                                        color: rootItem.bindingsList.length === modelData ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : ("#1d2230")
+                                        border.color: Qt.rgba(1, 1, 1, 0.12); border.width: 1
+                                        Text { anchors.centerIn: parent; text: modelData + "K"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.Bold }
                                         MouseArea { anchors.fill: parent; onClicked: rootItem.applyKeyCountPreset(modelData) }
                                     }
                                 }
@@ -211,14 +226,14 @@ Item {
                                     RowLayout {
                                         required property int index
                                         Layout.fillWidth: true; spacing: 5
-                                        Text { text: "#" + (index + 1); color: dlg.isLight ? "#475569" : "#8892a6"; font.pixelSize: 11; Layout.minimumWidth: 20 }
+                                        Text { text: "#" + (index + 1); color: "#8892a6"; font.pixelSize: 11; Layout.minimumWidth: 20 }
                                         Rectangle {
                                             id: keyCap
                                             readonly property color acc: settingsObj ? settingsObj.accentColor : "#38bdf8"
                                             property bool capturing: false
                                             Layout.fillWidth: true
                                             height: 28; radius: 7
-                                            color: capturing ? Qt.alpha(acc, 0.18) : (dlg.isLight ? "#e2e8f0" : "#1d2230")
+                                            color: capturing ? Qt.alpha(acc, 0.18) : ("#1d2230")
                                             border.color: capturing ? acc : (keyCapMa.containsMouse ? Qt.alpha(acc, 0.6) : Qt.rgba(1, 1, 1, 0.10))
                                             border.width: 1
                                             focus: capturing
@@ -244,7 +259,7 @@ Item {
                                                 anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                                                 verticalAlignment: Text.AlignVCenter
                                                 text: keyCap.capturing ? rootItem.tr("Press key...", "Нажмите клавишу...") : (rootItem.bindingsList[index] ? rootItem.bindingsList[index].key : "")
-                                                color: keyCap.capturing ? keyCap.acc : (dlg.isLight ? "#0f172a" : "#ffffff")
+                                                color: keyCap.capturing ? keyCap.acc : ("#ffffff")
                                                 font.pixelSize: 11; font.weight: keyCap.capturing ? Font.DemiBold : Font.Medium
                                                 clip: true; elide: Text.ElideRight
                                             }
@@ -269,7 +284,7 @@ Item {
                             }
                             RowLayout {
                                 visible: settingsObj && !settingsObj.keysAlwaysActive
-                                Text { text: rootItem.tr("Game processes", "Процессы игр"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12 }
+                                Text { text: rootItem.tr("Game processes", "Процессы игр"); color: "#ffffff"; font.pixelSize: 12 }
                                 InputBox {
                                     Layout.fillWidth: true
                                     text: settingsObj ? settingsObj.keysProcessList : ""
@@ -288,9 +303,9 @@ Item {
                                 }
                                 Rectangle {
                                     height: 26; radius: 7; width: rstK.implicitWidth + 14
-                                    color: rstKMa.containsMouse ? "#ef4444" : (dlg.isLight ? "#e2e8f0" : "#1d2230")
-                                    border.color: dlg.isLight ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.14); border.width: 1
-                                    Text { id: rstK; anchors.centerIn: parent; text: rootItem.tr("Reset", "Сброс"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                    color: rstKMa.containsMouse ? "#ef4444" : ("#1d2230")
+                                    border.color: Qt.rgba(1, 1, 1, 0.14); border.width: 1
+                                    Text { id: rstK; anchors.centerIn: parent; text: rootItem.tr("Reset", "Сброс"); color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
                                     MouseArea { id: rstKMa; anchors.fill: parent; hoverEnabled: true; onClicked: OsuWaveEngine.resetKeysCounts() }
                                 }
                             }
@@ -301,7 +316,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true; height: 34; radius: 9
                     color: okKMa.containsMouse ? Qt.lighter(settingsObj ? settingsObj.accentColor : "#38bdf8", 1.12) : (settingsObj ? settingsObj.accentColor : "#38bdf8")
-                    Text { anchors.centerIn: parent; text: rootItem.tr("Done", "Готово"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; font.weight: Font.Bold }
+                    Text { anchors.centerIn: parent; text: rootItem.tr("Done", "Готово"); color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Bold }
                     MouseArea { id: okKMa; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.hide() }
                 }
             }

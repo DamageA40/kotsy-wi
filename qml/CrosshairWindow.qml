@@ -6,8 +6,13 @@ import KotsyWi
 Item {
     id: rootItem
     property var settingsObj: null
+    readonly property bool uiWindowVisible: dlg.visible
     readonly property real animScale: settingsObj ? (settingsObj.animMode === 0 ? 0.0 : (settingsObj.animMode === 2 ? (10.0 / Math.max(2, settingsObj.animCustomSpeed || 10)) : 1.0)) : 1.0
     readonly property bool isRu: settingsObj && settingsObj.lang === "ru"
+    property string effect: settingsObj ? settingsObj.uiEffect : "none"
+    property int effectCount: settingsObj ? settingsObj.uiEffectCount : 24
+    property int effectSpeed: settingsObj ? settingsObj.uiEffectSpeed : 4
+    property color effectAccentColor: settingsObj ? settingsObj.accentColor : "#ff5c93"
     function tr(en, ru) { return isRu ? ru : en }
     function openCrosshairSettings() { dlg.show(); dlg.raise() }
 
@@ -35,7 +40,7 @@ Item {
         default property alias content: col.data
         Layout.fillWidth: true
         implicitHeight: col.implicitHeight + 22
-        radius: 13; color: dlg.isLight ? "#ffffff" : "#151923"
+        radius: 13; color: "#151923"
         border.color: Qt.rgba(1, 1, 1, 0.09); border.width: 1
         ColumnLayout { id: col; anchors.fill: parent; anchors.margins: 11; spacing: 9 }
     }
@@ -48,16 +53,16 @@ Item {
         Layout.fillWidth: true; spacing: 10
         ColumnLayout {
             Layout.fillWidth: true; spacing: 2
-            Text { text: titleText; color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-            Text { visible: subText !== ""; text: subText; color: dlg.isLight ? "#475569" : "#8892a6"; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
+            Text { text: titleText; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+            Text { visible: subText !== ""; text: subText; color: "#8892a6"; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
         }
         Rectangle {
             width: 36; height: 20; radius: 10
-            color: checked ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : ((dlg.isLight ? "#cbd5e1" : "#23293a"))
+            color: checked ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : (("#23293a"))
             Behavior on color { ColorAnimation { duration: Math.round(140 * rootItem.animScale) } }
             Rectangle {
                 width: 14; height: 14; radius: 7; y: 3
-                x: checked ? 19 : 3; color: dlg.isLight ? "#0f172a" : "#ffffff"
+                x: checked ? 19 : 3; color: "#ffffff"
                 Behavior on x { NumberAnimation { duration: Math.round(140 * rootItem.animScale); easing.type: Easing.OutCubic } }
             }
             MouseArea { anchors.fill: parent; onClicked: toggled(!checked) }
@@ -72,15 +77,15 @@ Item {
         property int value: 0
         signal moved(int val)
         Layout.fillWidth: true; spacing: 10
-        Text { text: labelText; color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+        Text { text: labelText; color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
         Item {
             width: 145; height: 22
             Rectangle {
-                anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: dlg.isLight ? "#cbd5e1" : "#23293a"
+                anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 4; radius: 2; color: "#23293a"
                 Rectangle { height: parent.height; radius: 2; color: settingsObj ? settingsObj.accentColor : "#38bdf8"; width: parent.width * Math.min(1, Math.max(0, (value - from) / Math.max(1, to - from))) }
             }
             Rectangle {
-                width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: dlg.isLight ? "#0f172a" : "#ffffff"
+                width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"
                 x: (parent.width - width) * Math.min(1, Math.max(0, (value - from) / Math.max(1, to - from)))
             }
             MouseArea {
@@ -95,19 +100,19 @@ Item {
                 onPositionChanged: (m) => { if (pressed) upd(m.x) }
             }
         }
-        Text { text: value; color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 28 }
+        Text { text: value; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignRight; Layout.minimumWidth: 28 }
     }
 
     component InputBox: Rectangle {
         property alias text: inp.text
         property string placeholder: ""
         signal edited(string val)
-        height: 28; radius: 8; color: dlg.isLight ? "#e2e8f0" : "#1d2230"; border.color: inp.activeFocus ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : Qt.rgba(1, 1, 1, 0.09); border.width: 1
+        height: 28; radius: 8; color: "#1d2230"; border.color: inp.activeFocus ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : Qt.rgba(1, 1, 1, 0.09); border.width: 1
         TextInput {
             id: inp; anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8; verticalAlignment: TextInput.AlignVCenter
-            color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; clip: true; selectByMouse: true
+            color: "#ffffff"; font.pixelSize: 12; clip: true; selectByMouse: true
             onTextEdited: edited(text)
-            Text { visible: parent.text === ""; text: placeholder; color: dlg.isLight ? "#475569" : "#8892a6"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+            Text { visible: parent.text === ""; text: placeholder; color: "#8892a6"; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
         }
     }
     function keyNameFromEvent(e) {
@@ -149,7 +154,7 @@ Item {
         readonly property color acc: settingsObj ? settingsObj.accentColor : "#38bdf8"
         implicitWidth: 165
         height: 28; radius: 8
-        color: capturing ? Qt.alpha(acc, 0.18) : (dlg.isLight ? "#e2e8f0" : "#1d2230")
+        color: capturing ? Qt.alpha(acc, 0.18) : ("#1d2230")
         border.color: capturing ? acc : (hkbMa.containsMouse ? Qt.alpha(acc, 0.6) : Qt.rgba(1, 1, 1, 0.10))
         border.width: 1
         focus: capturing
@@ -181,7 +186,7 @@ Item {
             anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 9
             verticalAlignment: Text.AlignVCenter
             text: hkb.capturing ? rootItem.tr("Press keys...", "Нажмите клавиши...") : hkb.value
-            color: hkb.capturing ? hkb.acc : (dlg.isLight ? "#0f172a" : "#ffffff")
+            color: hkb.capturing ? hkb.acc : ("#ffffff")
             font.pixelSize: 12; font.weight: hkb.capturing ? Font.DemiBold : Font.Normal
             clip: true; elide: Text.ElideRight
         }
@@ -195,7 +200,6 @@ Item {
 
     Window {
         id: dlg
-    readonly property bool isLight: typeof settingsObj !== "undefined" && settingsObj && settingsObj.lightGlobalTheme
         width: 450; height: 630
         color: "transparent"
         title: rootItem.tr("Crosshair Settings", "Настройки прицела")
@@ -203,25 +207,36 @@ Item {
         onVisibleChanged: if (visible) IslandHelper.applyDialogWindow(dlg)
 
         Rectangle {
-            anchors.fill: parent; radius: 16; color: (dlg.isLight ? "#f1f5f9" : "#0f1219")
+            anchors.fill: parent; radius: 16; color: ("#0f1219")
             border.color: Qt.rgba(1, 1, 1, 0.09); border.width: 1
+
+            UiEffectOverlay {
+                anchors.fill: parent
+                anchors.margins: 1
+                effect: rootItem.effect
+                count: rootItem.effectCount
+                speed: rootItem.effectSpeed
+                motionEnabled: rootItem.animScale > 0
+                z: 10
+            }
 
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 14; spacing: 10
+                z: 1
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { text: rootItem.tr("Crosshair Settings", "Настройки прицела"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold; Layout.fillWidth: true }
+                    Text { text: rootItem.tr("Crosshair Settings", "Настройки прицела"); color: "#ffffff"; font.pixelSize: 15; font.weight: Font.Bold; Layout.fillWidth: true }
                     Rectangle {
-                        width: 26; height: 26; radius: 8; color: clsMa.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : (dlg.isLight ? "#ffffff" : "#151923")
-                        Text { anchors.centerIn: parent; text: "✕"; color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 11; font.weight: Font.Bold }
+                        width: 26; height: 26; radius: 8; color: clsMa.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : ("#151923")
+                        Text { anchors.centerIn: parent; text: "✕"; color: "#ffffff"; font.pixelSize: 11; font.weight: Font.Bold }
                         MouseArea { id: clsMa; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.hide() }
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true; height: 82; radius: 12
-                    color: (dlg.isLight ? "#f1f5f9" : "#0b0e14"); border.color: Qt.rgba(1, 1, 1, 0.09); border.width: 1
+                    color: ("#0b0e14"); border.color: Qt.rgba(1, 1, 1, 0.09); border.width: 1
                     Item {
                         anchors.centerIn: parent; width: 64; height: 64
                         opacity: settingsObj ? settingsObj.crosshairAlpha : 1
@@ -279,7 +294,7 @@ Item {
                         ]
                         Rectangle {
                             Layout.fillWidth: true; height: 26; radius: 8
-                            color: pMa.containsMouse ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : (dlg.isLight ? "#ffffff" : "#151923")
+                            color: pMa.containsMouse ? (settingsObj ? settingsObj.accentColor : "#38bdf8") : ("#151923")
                             border.color: Qt.rgba(1, 1, 1, 0.09); border.width: 1
                             Text { anchors.centerIn: parent; text: modelData.label; color: pMa.containsMouse ? "#ffffff" : "#ffffff"; font.pixelSize: 11; font.weight: Font.DemiBold }
                             MouseArea { id: pMa; anchors.fill: parent; hoverEnabled: true; onClicked: rootItem.applyPreset(modelData.id) }
@@ -300,7 +315,7 @@ Item {
                                 onToggled: (v) => settingsObj.crosshairEnabled = v
                             }
                             RowLayout {
-                                Text { text: rootItem.tr("Toggle hotkey", "Сочетание клавиш"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                                Text { text: rootItem.tr("Toggle hotkey", "Сочетание клавиш"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                                 HotkeyBox { value: settingsObj ? settingsObj.crosshairHotkey : "Alt+Shift+Return"; onCaptured: (v) => { if (settingsObj) settingsObj.crosshairHotkey = v } }
                             }
                             ToggleItem {
@@ -311,7 +326,7 @@ Item {
                             }
                             RowLayout {
                                 visible: settingsObj && settingsObj.crosshairAutoByProc
-                                Text { text: rootItem.tr("Process / Window", "Процесс / Окно"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12 }
+                                Text { text: rootItem.tr("Process / Window", "Процесс / Окно"); color: "#ffffff"; font.pixelSize: 12 }
                                 InputBox { Layout.fillWidth: true; text: settingsObj ? settingsObj.crosshairProcs : ""; placeholder: ""; onEdited: (v) => settingsObj.crosshairProcs = v }
                             }
                             ToggleItem {
@@ -324,7 +339,7 @@ Item {
 
                         Card {
                             RowLayout {
-                                Text { text: rootItem.tr("Color", "Цвет"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
+                                Text { text: rootItem.tr("Color", "Цвет"); color: "#ffffff"; font.pixelSize: 12; Layout.fillWidth: true }
                                 Repeater {
                                     model: ["#00ff66", "#00e5ff", "#ffff00", "#ff3b5c", "#ffffff", "#c084fc"]
                                     Rectangle { width: 20; height: 20; radius: 10; color: modelData; border.color: settingsObj && settingsObj.crosshairColor.toString().toLowerCase() === modelData ? "#ffffff" : "#666"; border.width: 2; MouseArea { anchors.fill: parent; onClicked: settingsObj.crosshairColor = modelData } }
@@ -345,7 +360,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true; height: 34; radius: 9
                     color: okMa.containsMouse ? Qt.lighter(settingsObj ? settingsObj.accentColor : "#38bdf8", 1.12) : (settingsObj ? settingsObj.accentColor : "#38bdf8")
-                    Text { anchors.centerIn: parent; text: rootItem.tr("Done", "Готово"); color: dlg.isLight ? "#0f172a" : "#ffffff"; font.pixelSize: 12; font.weight: Font.Bold }
+                    Text { anchors.centerIn: parent; text: rootItem.tr("Done", "Готово"); color: "#ffffff"; font.pixelSize: 12; font.weight: Font.Bold }
                     MouseArea { id: okMa; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.hide() }
                 }
             }

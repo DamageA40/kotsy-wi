@@ -1,0 +1,17 @@
+[package]
+name = "kotsy_core"
+version = "0.1.0"
+edition = "2021"
+description = "Portable Rust core for kotsy!wi: MPRIS selection and osu! beatmap parsing"
+publish = false
+
+[lib]
+name = "kotsy_core"
+crate-type = ["staticlib"]
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

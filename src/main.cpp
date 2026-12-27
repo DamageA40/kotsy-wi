@@ -11,6 +11,21 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QIcon>
+#include <QSocketNotifier>
+#include <csignal>
+#include <fcntl.h>
+#include <unistd.h>
+#include "osuwaveengine.h"
+
+static int g_signalPipe[2] = {-1, -1};
+
+static void kotsySignalHandler(int) {
+    const char b = 1;
+    if (g_signalPipe[1] >= 0) {
+        const ssize_t n = ::write(g_signalPipe[1], &b, 1);
+        (void)n;
+    }
+}
 
 int main(int argc, char *argv[]) {
     if (qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP")) qputenv("QSG_RENDER_LOOP", "threaded");
@@ -19,6 +34,20 @@ int main(int argc, char *argv[]) {
     fmt.setSamples(4);
     QSurfaceFormat::setDefaultFormat(fmt);
     QApplication app(argc, argv);
+
+    if (::pipe(g_signalPipe) == 0) {
+        ::fcntl(g_signalPipe[0], F_SETFL, O_NONBLOCK);
+        ::fcntl(g_signalPipe[1], F_SETFL, O_NONBLOCK);
+        auto *sigNotifier = new QSocketNotifier(g_signalPipe[0], QSocketNotifier::Read, &app);
+        QObject::connect(sigNotifier, &QSocketNotifier::activated, &app, []() {
+            char buf[32];
+            while (::read(g_signalPipe[0], buf, sizeof(buf)) > 0) {}
+            QCoreApplication::quit();
+        });
+        std::signal(SIGTERM, kotsySignalHandler);
+        std::signal(SIGINT, kotsySignalHandler);
+        std::signal(SIGHUP, kotsySignalHandler);
+    }
 
     const QString appDir = QCoreApplication::applicationDirPath();
     QDir fontDir(appDir + QStringLiteral("/share/fonts"));
@@ -33,9 +62,11 @@ int main(int argc, char *argv[]) {
         }
     }
     QFont baseFont = app.font();
-    baseFont.setFamily(QStringLiteral("Noto Sans"));
-    baseFont.setStyleStrategy(QFont::PreferAntialias);
-    baseFont.setHintingPreference(QFont::PreferNoHinting);
+    baseFont.setFamily(loadedFamily.isEmpty() ? QStringLiteral("Noto Sans") : loadedFamily);
+    // Grayscale antialiasing looks crisp on translucent/rounded wayland surfaces;
+    // subpixel LCD rendering produced colored fringes on small settings text.
+    baseFont.setStyleStrategy(QFont::StyleStrategy(QFont::PreferAntialias | QFont::NoSubpixelAntialias));
+    baseFont.setHintingPreference(QFont::PreferFullHinting);
     app.setFont(baseFont);
 
     app.setOrganizationName(QStringLiteral("kotsy"));
@@ -58,6 +89,10 @@ int main(int argc, char *argv[]) {
     QQmlApplicationEngine engine;
     engine.loadFromModule(QStringLiteral("KotsyWi"), QStringLiteral("Main"));
     if (engine.rootObjects().isEmpty()) return -1;
+
+    if (auto *core = engine.singletonInstance<OsuWaveEngine *>(QStringLiteral("KotsyWi"), QStringLiteral("OsuWaveEngine"))) {
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, core, &OsuWaveEngine::shutdown);
+    }
 
     auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     if (win && app.arguments().contains(QStringLiteral("--hidden"))) win->hide();
